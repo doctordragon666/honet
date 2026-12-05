@@ -1,6 +1,6 @@
 """从旧库 hypertrade 的测试迁移而来。
 
-来源：``D:\\1-Project\\Paper\\hypertrade\\tests``（``test_core.py``、``test_dump.py``、
+来源：旧库 hypertrade 的 ``tests/`` 目录（``test_core.py``、``test_dump.py``、
 ``test_honmetric.py``、``test_honcommunity.py``、``test_honcontrol.py``）。
 
 迁移原则：
@@ -11,6 +11,9 @@
    超图对象而不是 ``{"head","tail"}`` 列表），也通过显式转换复现原测试场景。
 3. **不迁入已知在原库就失败、或依赖过时语义的断言**，改为记录当前正确语义，
    并在测试内注明原因（见 :func:`test_calc_assortativity_returns_pair`）。
+4. **不迁入依赖仓库外数据文件的用例**：原 ``test_load_map_data`` 读取本机
+   绝对路径下的 shapefile，无法在 CI 复现；等价的真实读取覆盖见
+   ``tests/test_io.py::TestLoadMapData::test_read_geojson``。
 
 原库与 honet 的接口差异（迁移时逐条确认过）：
 
@@ -110,15 +113,6 @@ def _to_head_tail_dicts(H: hnx.Hypergraph) -> list[dict[str, list[int]]]:
 
 class TestCore:
     """迁移自 ``test_core.py``。"""
-
-    def test_load_map_data(self):
-        """加载 shp 得到非空 GeoDataFrame。"""
-        pytest.importorskip("geopandas")
-        from honet.io import load_map_data
-
-        path = r"D:\1-Project\Paper\hypertrade\tests\tests_data\test.shp"
-        df = load_map_data(path)
-        assert not df.empty, "The loaded GeoDataFrame should not be empty."
 
     def test_convert_hypernetx_to_hypergraphx(self):
         """转成 HyperGraphX 后结点数不变，退化超边被丢弃故边数变少。"""
