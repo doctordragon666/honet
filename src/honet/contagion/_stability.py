@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from honet._deps import require
+from honet._hnx import node_degrees
 from honet.contagion._degree_stats import avg_degree_by_edge_size
 from honet.contagion._tau import build_tau
 
@@ -24,15 +24,20 @@ def stability_check(H: Any, tau: dict[int, float], gamma: float) -> bool:
 
     返回:
         ``True`` 表示稳定；没有结点或图中没有大小为 2 的超边时返回 ``True``。
+
+    说明:
+        旧实现用 ``hypernetx.dist_stats(H)["node degree list"]`` 取度序列，但
+        ``dist_stats`` 不属于 hypernetx 的稳定接口（2.x 各小版本字段名与内部
+        属性有变动，缺字段时表现为难以定位的 ``AttributeError``）。这里改用
+        :func:`honet._hnx.node_degrees`，即项目自己的拓扑索引；两者给出同一组
+        度值，而均值与顺序无关，稳定性判定结果完全一致。
     """
-    hnx = require("hypernetx")
-    stats = hnx.dist_stats(H)
-    k_list = stats["node degree list"]
-    n = len(k_list)
+    degrees = node_degrees(H)
+    n = len(degrees)
     if n == 0:
         return True
 
-    k_mean = sum(k_list) / n
+    k_mean = sum(degrees.values()) / n
     per_size = avg_degree_by_edge_size(H)
     # 用「大小为 2 的超边下的平均度」作为 <k>_2
     k_mean_sq = per_size.get(2, 0.0)

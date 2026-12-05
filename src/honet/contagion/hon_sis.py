@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from honet.contagion._simulate import simulate
@@ -15,8 +16,8 @@ from honet.contagion.contagion_method import Contagion_Method
 
 def hon_sis(
     H: Any,
-    gamma: float,
-    tau: dict[int, float],
+    gamma: float | Callable[[float], float],
+    tau: dict[int, float] | Callable[[float], dict[int, float]] | float,
     method: Contagion_Method = Contagion_Method.Discrete,
     initial_infection: Any = None,
     strategy: str = "collective",

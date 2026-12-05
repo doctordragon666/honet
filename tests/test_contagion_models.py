@@ -14,6 +14,7 @@ import pytest
 from honet.contagion import (
     CompartmentModel,
     Contagion_Method,
+    _model,
     available_models,
     get_model,
     register_model,
@@ -23,6 +24,19 @@ from honet.contagion._model import SEIR, SI, SIER, SIR, SIRS, SIS
 
 #: 4 个结点、3 条超边（含一条三元超边）
 TAU = {2: 0.5, 3: 0.5}
+
+
+@pytest.fixture(autouse=True)
+def _isolate_model_registry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """每个用例前后恢复全局模型注册表。
+
+    注册表是**进程级**可变状态：本文件的用例会注册 ``SIQD`` / ``SIQR`` 这类
+    自定义模型（且允许 ``overwrite=True``）。不还原就会污染后续用例的
+    ``available_models()`` 与模型解析结果，使失败只在特定执行顺序下出现。
+    这里在用例前换上一份注册表的浅拷贝，用例结束后丢弃，原表保持原样。
+    """
+    isolated = dict(_model._REGISTRY)
+    monkeypatch.setattr(_model, "_REGISTRY", isolated, raising=True)
 
 
 @pytest.fixture
@@ -111,6 +125,26 @@ class TestModelRegistry:
             assert get_model("SI") is SI
         finally:
             register_model(original, overwrite=True)
+
+    def test_custom_model_does_not_shadow_builtins(self) -> None:
+        """注册自定义模型不影响内置模型的名字解析。"""
+        spec = CompartmentModel(
+            name="SIS_ALT",
+            states=("S", "I"),
+            infected=("I",),
+            on_infection={"S": "I"},
+            on_recovery={"I": "S"},
+        )
+        register_model(spec)
+
+        assert "SIS_ALT" in available_models()
+        assert get_model("SIS") is SIS
+        assert get_model("SIR") is SIR
+
+    def test_registry_changes_do_not_leak_between_tests(self) -> None:
+        """前一用例注册的自定义模型不会留在注册表里（夹具保证用例隔离）。"""
+        names = available_models()
+        assert "SIS_ALT" not in names
 
 
 class TestSpecValidation:
@@ -317,3 +351,15 @@ class TestEntryPointsShareImplementation:
     def test_unknown_model_rejected(self, H: hnx.Hypergraph):
         with pytest.raises(ValueError, match="未知的 model"):
             simulate(H, 0.3, TAU, model="NOPE", tmax=3)
+
+
+def test_registry_is_clean_after_custom_model_tests() -> None:
+    """文件末尾复核：前面用例注册的自定义模型都没有留在全局注册表里。
+
+    放在文件最后，是为了让上面「注册 SIQD / SIQR」的用例先执行；若隔离夹具
+    失效，这个断言会直接失败，而不是让污染在别的测试文件里以偶发形式出现。
+    """
+    names = available_models()
+    for leaked in ("SIQD", "SIQR", "SIS_ALT"):
+        assert leaked not in names
+    assert set(names) >= {"SIS", "SIR", "SIRS", "SIER", "SEIR", "SI"}

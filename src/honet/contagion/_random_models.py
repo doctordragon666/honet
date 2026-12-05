@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import random
+from collections.abc import Callable
 from typing import Any
 
 from honet._deps import require
@@ -83,8 +84,8 @@ def _theta(nodes: list[Any], degrees: dict[Any, int], state: dict[Any, str]) -> 
 
 def simulate_random_discrete(
     H: Any,
-    tau: dict[int, float],
-    gamma: float,
+    tau: dict[int, float] | Callable[[float], dict[int, float]] | float,
+    gamma: float | Callable[[float], float],
     *,
     model: str | CompartmentModel = "SIS",
     sigma1: float = 0.1,
@@ -96,7 +97,7 @@ def simulate_random_discrete(
     dt: float = 1.0,
     rng: Any = None,
     **args: Any,
-) -> tuple[list[float], list[int], list[int]] | tuple[list[float], list[int], list[int], list[int]]:
+) -> tuple[Any, ...]:
     """带噪声的离散时间 SIS / SIR 模拟。
 
     参数:
@@ -166,8 +167,8 @@ def simulate_random_discrete(
 
 def simulate_random_gillespie(
     H: Any,
-    tau: dict[int, float],
-    gamma: float,
+    tau: dict[int, float] | Callable[[float], dict[int, float]] | float,
+    gamma: float | Callable[[float], float],
     *,
     model: str | CompartmentModel = "SIS",
     sigma1: float = 0.1,
@@ -178,7 +179,7 @@ def simulate_random_gillespie(
     tmax: float = float("Inf"),
     rng: Any = None,
     **args: Any,
-) -> tuple[list[float], list[int], list[int]] | tuple[list[float], list[int], list[int], list[int]]:
+) -> tuple[Any, ...]:
     """带噪声的 Gillespie（连续时间）SIS / SIR 模拟。
 
     事件等待时间服从指数分布，事件类型在「感染 / 恢复」之间按速率比例抽取。
@@ -225,8 +226,8 @@ def simulate_random_gillespie(
         theta = _theta(nodes, degrees, state)
 
         # 收集两类事件的速率（都带噪声，且与事件总数口径一致）
-        susceptible_rates: list[tuple[Any, str]] = []
-        recovery_rates: list[tuple[Any, str]] = []
+        susceptible_rates: list[tuple[Any, float]] = []
+        recovery_rates: list[tuple[Any, float]] = []
         for node in nodes:
             current = state[node]
             if spec.can_be_infected(current):

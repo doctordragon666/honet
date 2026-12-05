@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import inspect
+from collections.abc import Callable
 from typing import Any
 
 from honet._deps import require
@@ -39,10 +40,28 @@ _HNX_FUNCTIONS = {
 }
 
 
+def _reject_time_varying(tau: Any, gamma: Any, method: str, model: str) -> None:
+    """委托给 hypernetx 的实现不接受时变参数，提前给出可读错误。
+
+    hypernetx 的 ``discrete_SIS`` / ``Gillespie_SIS`` 等函数把 ``tau`` 当字典、
+    ``gamma`` 当数值直接参与运算；把函数传进去只会在深处抛
+    ``TypeError: unsupported operand type``，很难定位。这里在入口处拦截，
+    并指明可行的替代路径。
+    """
+    if not (callable(tau) or callable(gamma)):
+        return
+    msg = (
+        f"method={method}（模型 {model}）委托给 hypernetx 实现，只接受常数 "
+        f"tau / gamma；时变参数请改用 Contagion_Method.RandomDiscrete / "
+        f"RandomGillespie，或使用带控制目标、非 SIS/SIR 的模型（走本包引擎）"
+    )
+    raise TypeError(msg)
+
+
 def simulate(
     H: Any,
-    gamma: float,
-    tau: dict[int, float],
+    gamma: float | Callable[[float], float],
+    tau: dict[int, float] | Callable[[float], dict[int, float]] | float,
     model: str | CompartmentModel = "SIS",
     method: Contagion_Method = Contagion_Method.Discrete,
     initial_infection: Any = None,
@@ -59,8 +78,12 @@ def simulate(
 
     参数:
         H: hypernetx 超图对象。
-        gamma: 恢复率（每个感染态结点每单位时间恢复的概率）。
-        tau: ``{超边大小: 感染率}``。
+        gamma: 恢复率（每个感染态结点每单位时间恢复的概率）；也可以是
+            ``Callable[[float], float]``，按当前时刻求值。
+        tau: ``{超边大小: 感染率}``；也可以是 ``Callable[[float], dict[int, float]]``
+            （按时刻求值）或一个数值（等价于 ``{2: 值}``）。
+            时变参数只在本包引擎（控制 / 脉冲 / 非 SIS、SIR 模型）与两个随机
+            方法下有效；委托给 hypernetx 的 SIS / SIR 实现只接受常数。
         model: 模型名或 :class:`~honet.contagion._model.CompartmentModel` 规格。
             内置 ``"SIS"`` / ``"SIR"`` / ``"SIRS"`` / ``"SIER"`` / ``"SEIR"`` / ``"SI"``。
             注意 ``Gillespie`` 方法只支持 hypernetx 内置的 ``SIS`` / ``SIR``。
@@ -141,6 +164,7 @@ def simulate(
                 rng=rng,
             )
 
+        _reject_time_varying(tau, gamma, "Discrete", spec.name)
         function = require("hypernetx", attr=function_name)
         kwargs: dict[str, Any] = {
             "transmission_function": resolve_strategy(strategy),
@@ -164,6 +188,7 @@ def simulate(
                 f"请改用 Contagion_Method.Discrete 或 RandomGillespie"
             )
             raise ValueError(msg)
+        _reject_time_varying(tau, gamma, "Gillespie", spec.name)
         function = require("hypernetx", attr=function_name)
         gillespie_kwargs: dict[str, Any] = {
             "transmission_function": resolve_strategy(strategy),
@@ -185,5 +210,6 @@ def simulate(
     if method == Contagion_Method.RandomGillespie:
         return simulate_random_gillespie(H, tau, gamma, model=spec, rho=0.1, tmax=tmax, rng=rng)
 
-    msg = f"未知的传播方法：{method!r}"
+    # 防御性兜底：mypy 认为枚举已穷尽，但运行时仍可能收到字符串等外部值
+    msg = f"未知的传播方法：{method!r}"  # type: ignore[unreachable]
     raise ValueError(msg)

@@ -20,10 +20,12 @@ from __future__ import annotations
 
 import random
 from collections import defaultdict
+from collections.abc import Callable
 from typing import Any
 
 from honet._deps import require
 from honet.contagion._model import CompartmentModel, resolve_model
+from honet.contagion._timevarying import resolve_at, resolve_tau_at
 
 #: 旧代码按模型名判断可用的控制模式，这里保留以便对外报错信息一致
 SIS_MODES = ("control", "pulse")
@@ -35,8 +37,8 @@ ALL_MODES = ("control", "pulse", "none")
 
 def simulate_discrete(
     H: Any,
-    tau: dict[int, float],
-    gamma: float,
+    tau: dict[int, float] | Callable[[float], dict[int, float]] | float,
+    gamma: float | Callable[[float], float],
     *,
     model: str | CompartmentModel = "SIS",
     mode: str = "control",
@@ -56,8 +58,10 @@ def simulate_discrete(
 
     参数:
         H: hypernetx 超图对象。
-        tau: ``{超边大小: 感染率}``，必须覆盖图中出现的全部超边大小。
-        gamma: 恢复率。
+        tau: ``{超边大小: 感染率}``，必须覆盖图中出现的全部超边大小；也可以
+            是 ``Callable[[float], dict[int, float]]``（按时刻求值），或一个数值
+            常数（等价于 ``{2: 值}``）。
+        gamma: 恢复率；同样可以是 ``Callable[[float], float]``（按时刻求值）。
         model: 模型名或 :class:`~honet.contagion._model.CompartmentModel` 规格。
             内置 ``"SIS"`` / ``"SIR"`` / ``"SIRS"`` / ``"SIER"`` / ``"SEIR"`` / ``"SI"``。
         mode: 控制模式，``"control"`` 无条件控制、``"pulse"`` 脉冲控制、
@@ -182,6 +186,10 @@ def simulate_discrete(
             transition_events[t + dt].append((target, node))
 
     while t < tmax and any(counts[state][-1] for state in spec.infected):
+        # 每步按当前时刻求值一次参数：传常数时不做任何额外计算（值不变），
+        # 传函数时本步内所有结点共用同一取值，避免同一步里出现两个口径。
+        tau_now = resolve_tau_at(tau, t)
+        gamma_now = float(resolve_at(gamma, t))
         # 先把上一步的计数抄到本步，后续在副本上做增减
         for state in output_states:
             counts[state].append(counts[state][-1])
@@ -193,7 +201,7 @@ def simulate_discrete(
 
             # 1) 恢复 / 离开当前仓室
             if spec.can_recover(current):
-                recovered = _random() <= gamma * dt
+                recovered = _random() <= gamma_now * dt
                 if not recovered and node in recovereds:
                     # 控制模式：受控结点无条件恢复；脉冲模式：仅在受控期内恢复
                     recovered = mode == "control" or over_threshold(t)
@@ -207,7 +215,7 @@ def simulate_discrete(
                     members = H.edges[edge_id]
                     # 注意：传的是「上一步的 status」，不是本步正在改的 new_status
                     infected_here = transmission_function(node, status, members, **args)
-                    if _random() <= tau[len(members)] * infected_here * dt:
+                    if _random() <= tau_now[len(members)] * infected_here * dt:
                         shift(node, current, spec.on_infection[current])
                         break
                 else:

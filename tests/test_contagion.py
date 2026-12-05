@@ -126,6 +126,29 @@ def test_classify_point_and_custom_function(H: hnx.Hypergraph) -> None:
     assert calls == [{"beta": [0.1, 0.2], "type": "fixed_compare"}]
 
 
+def test_stability_does_not_depend_on_hypernetx_dist_stats(
+    H: hnx.Hypergraph, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """稳定性判定不调用 ``hypernetx.dist_stats``（该接口在 2.x 小版本间不稳定）。
+
+    回归背景：``_stability.stability_check`` 曾用
+    ``dist_stats(H)["node degree list"]`` 取度序列，而 ``dist_stats`` 会访问
+    hypernetx 的内部状态；换一个 hypernetx 小版本就可能抛
+    ``AttributeError: 'Hypergraph' object has no attribute ...``，表现为相图
+    用例偶发失败。现在改用项目自己的拓扑索引，度值与顺序无关，判定结果不变。
+    """
+    expected = is_stable(H, {2: 0.01, 3: 0.01}, gamma=0.9)
+
+    def broken(graph):
+        msg = "'Hypergraph' object has no attribute '_state_dict'"
+        raise AttributeError(msg)
+
+    monkeypatch.setattr(hnx, "dist_stats", broken)
+
+    assert is_stable(H, {2: 0.01, 3: 0.01}, gamma=0.9) is expected
+    assert sis_phase(H, 0.9, [0.01], [0.01], kind="fixed_compare").shape == (1, 1)
+
+
 def test_sis_phase_matrix_shape_and_values(H: hnx.Hypergraph) -> None:
     """相图矩阵形状为 (len(beta_higher), len(beta2))，元素只取 0/1。"""
     phase = sis_phase(H, 0.9, [0.01, 0.05], [0.01, 0.5, 5.0], kind="fixed_compare")
@@ -396,6 +419,10 @@ assert contagion.honSIS is contagion.hon_sis
     assert result.returncode == 0, result.stderr
 
 
+# 起子进程做导入检查，单次约 3 s
+@pytest.mark.slow
+# 起子进程做导入检查，单次约 3 s
+@pytest.mark.slow
 def test_import_honet_does_not_pull_dependencies() -> None:
     """``import honet`` 与访问 contagion 的全部导出都不得拉第三方依赖。
 
@@ -522,3 +549,65 @@ def test_time_varying_tau_gillespie(H: hnx.Hypergraph) -> None:
         seed=2,
     )
     assert len(i_constant) != len(i_switched) or i_constant != i_switched
+
+
+# ============================================================================
+# 时变参数：本包引擎（确定性 / 控制路径）
+# ============================================================================
+
+
+def test_deterministic_engine_accepts_time_varying_parameters(H: hnx.Hypergraph) -> None:
+    """``hon_sis`` 等平均场入口也接受 Callable（此前只有随机模型支持）。"""
+    from honet.contagion import simulate
+
+    seen_gamma: list[float] = []
+
+    def gamma_fn(t: float) -> float:
+        seen_gamma.append(t)
+        return 0.05
+
+    constant = simulate(H, 0.05, {2: 0.5, 3: 0.3}, model="SIRS", tmax=4, seed=1)
+    varying = simulate(H, gamma_fn, {2: 0.5, 3: 0.3}, model="SIRS", tmax=4, seed=1)
+
+    # 返回常数函数的取值与常数一致 → 轨迹必须逐位相同（快路径不含额外计算）
+    assert all((left == right).all() for left, right in zip(constant, varying, strict=True))
+    # 循环条件为 ``t < tmax``：tmax=4、dt=1 时在 t=0,1,2,3 各求值一次
+    assert seen_gamma == [0, 1, 2, 3]
+
+
+def test_piecewise_constant_callable_matches_single_segment_run(H: hnx.Hypergraph) -> None:
+    """分段常函数在首个分段内与「手工只跑这一段」的结果完全一致。"""
+    from honet.contagion import simulate
+
+    constant = simulate(H, 0.0, {2: 0.5, 3: 0.3}, model="SIRS", tmax=5, seed=7)
+    stepped = simulate(
+        H,
+        lambda t: 0.0 if t < 5 else 1.0,
+        {2: 0.5, 3: 0.3},
+        model="SIRS",
+        tmax=5,
+        seed=7,
+    )
+
+    assert all((left == right).all() for left, right in zip(constant, stepped, strict=True))
+
+
+def test_deterministic_rejects_time_varying_on_hypernetx_path(H: hnx.Hypergraph) -> None:
+    """委托给 hypernetx 的 SIS/SIR 实现只接受常数，入口处给出可读错误。"""
+    from honet.contagion import simulate
+
+    with pytest.raises(TypeError, match="只接受常数"):
+        simulate(H, lambda t: 0.3, {2: 0.4}, model="SIS", tmax=5, seed=1)
+
+    from honet.contagion import Contagion_Method
+
+    with pytest.raises(TypeError, match="只接受常数"):
+        simulate(
+            H,
+            lambda t: 0.3,
+            {2: 0.4},
+            model="SIS",
+            method=Contagion_Method.Gillespie,
+            tmax=5,
+            seed=1,
+        )
