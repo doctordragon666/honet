@@ -294,6 +294,28 @@ print(result.final_error, result.energy)
 
 离散时间走另一条路径：把所有时刻的约束拼成一个大型稀疏线性系统一次求解。
 
+`A` / `B` 也可以传时间函数（LTV）。此时 `M` 与 `c` 都随时间变化，解析解不存在，
+求解器改用**冻结系数积分**求增广系统的状态转移矩阵 `Φ(T, t₀)` 与常数项贡献，
+再解出 `λ(0)`、正向积分：
+
+```python
+A = lambda t: np.array([[-1.0, 2.0 * t], [0.0, -0.5]])   # 耦合随负载增大
+B = lambda t: np.eye(2) if t < 1.0 else np.diag([0.0, 1.0])
+
+result = optimal_control(A, B, x0, xf, T=2.0, rho=1.0, dt=1e-3)
+result.final_error      # 终端条件按构造精确满足
+result.final_error < 1e-8
+```
+
+数值口径：
+
+- 单步截断误差 `O(Δt²)`，全局 `O(Δt)`：实测步长减半时轨迹差约减半（比值 1.96–2.00），
+  `test_time_varying_converges_with_dt` 固定该收敛阶；
+- 常数 `A` / `B`（包括传「常数函数」）与常系数路径结果一致，差异仅在浮点累积
+  （`≤1e-10`），`test_constant_callables_match_constant_path` 固定这一点；
+- `B(t)` 中途改变形状会抛含时刻与期望形状的 `ValueError`；时间网格少于 2 个区间、
+  或 `λ` 块奇异（区间内不可控）同样给出可读错误。
+
 **与 nctpy 的数值对照**（`rho`/`S` 三组参数）：状态误差 ≤7.8e-16、
 输入误差 ≤2.9e-15，达到机器精度。
 
@@ -480,5 +502,8 @@ ltv_controllability(np.diag([-1.0, -2.0]), B_tv, t_final=10.0, steps=1001).rank 
 - 常数系统的 Kalman 秩判据与 LTV Gramian 的秩在 4 组用例上一致（测试保证），
   因此本模块也可用于常数系统的交叉验证。
 - 时变参数在运行中途改变形状会抛 `ValueError`（报错含具体时刻与期望形状）。
-- 反解类接口（`minimum_energy_control` / `optimal_control`）仍按 LTI 推导，
-  不接受时变 `A` / `B`；LTV 的最优控制需要求解时变 Riccati 方程，尚未实现。
+- `optimal_control` 已支持时变 `A` / `B`（连续时间）：用冻结系数积分求增广系统的
+  状态转移矩阵，再解两端边值问题，见上文「带状态轨迹约束的最优控制」。时变
+  `A` / `B` 只支持连续时间；离散时间路径要求常数矩阵，传函数会明确报错。
+- `minimum_energy_control` 仍按 LTI 推导（只接受常数 `A` / `B`）；需要时变最小能量
+  解时，用 `optimal_control(..., S=0)`。

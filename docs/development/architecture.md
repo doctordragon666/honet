@@ -34,7 +34,7 @@
 | --- | --- |
 | `_lazy.py` | PEP 562 惰性导出。子包只在**被访问时**才 import 实现模块 |
 | `_deps.py` | 可选依赖统一导入；缺失时抛出带 `honet[extra]` 安装提示的 `ImportError` |
-| `_hnx.py` | hypernetx 1.x / 2.x 兼容层。2.x 删除了 `H.nodes.degree`、`H.edges.members()`、`H.edges.size`、`hnx.bipartite()` 等接口，全部在这里适配 |
+| `_hnx.py` | hypernetx 访问层的唯一入口。2.x 删除了 `H.nodes.degree`、`H.edges.members()`、`H.edges.size` 等接口，适配集中在这里；声明下限 `hypernetx>=2.4.3`，不承诺支持 1.x（CI 跑下限与最新版两条矩阵） |
 
 ## ③ 分析层：10 个子包，156 个导出
 

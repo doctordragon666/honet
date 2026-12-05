@@ -136,7 +136,8 @@ feature/*             ●──●                   功能分支，PR 回 devel
 ```
 
 1. **`main`**：只含已验证、可随时发布稳定版的状态；`pyproject.toml` 版本必须是
-   `X.Y.Z`（不带 `rc` / `dev` 后缀）。合入前必须 `uv run pytest` + `uv run ruff check .` 全绿。
+   `X.Y.Z`（不带 `rc` / `dev` 后缀）。合入前必须 `uv run pytest`、`uv run mypy`、
+   `uv run ruff check .` 全绿（CI 与本清单口径一致）。
 2. **`develop`**：日常开发主干，版本号常驻下一个目标的 `X.Y.Z.devN`；
    功能分支 `feature/<topic>` 从 `develop` 切出，PR 合回。
 3. **`release/X.Y`**（可选）：功能冻结期从 `develop` 切出，只接受 bugfix；

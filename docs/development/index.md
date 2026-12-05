@@ -95,15 +95,27 @@ honet/
 ## 2. 日常命令
 
 ```bash
-uv run pytest                      # 全部测试
+uv run pytest                      # 全部测试（约 35 s）
+uv run pytest -m "not slow"        # 快速子集（约 16 s，跳过随机零模型与子进程导入检查）
 uv run pytest tests/test_networks.py -q
+uv run mypy                        # 类型检查（0 错误为基线，配置在 pyproject.toml）
 uv run ruff check .                # 静态检查
 uv run ruff format --check .       # 格式检查（CI 用的就是这个）
 uv run ruff format .               # 需要时自动格式化
 ```
 
+**慢用例分层**：占用时间最多的两项（`calc_assortativity` 的 1000×1000 零模型重排
+约 18 s、子进程导入检查约 3 s）标了 `@pytest.mark.slow`，标记在
+`pyproject.toml` 的 `[tool.pytest.ini_options].markers` 注册（`--strict-markers`
+会拒绝未注册标记）。新写的用例只有在「单次 > 1 s」或「起子进程」时才加这个标记。
+
+**并行**：`pytest-xdist` 在 dev 组里，可用 `uv run pytest -n auto` 本地并行；
+本套件的耗时集中在那一个 18 s 的用例上，实测并行反而更慢（Windows 上 40 s 对
+36 s），因此 **CI 保持串行**，只把 `-n auto` 留给需要时的本地验证。
+
 `ruff` 的 `target-version`、`line-length`、规则集都在 `pyproject.toml` 的
-`[tool.ruff]` 下；改规则时不要另建配置文件。
+`[tool.ruff]` 下；`mypy` 的 `files` / `ignore_missing_imports` / `warn_unreachable`
+同在 `pyproject.toml` 的 `[tool.mypy]` 下。改规则时不要另建配置文件。
 
 ## 3. 构建与本地校验
 
@@ -157,6 +169,7 @@ uv run --with matplotlib python tools/_make_architecture.py
 ## 6. 提交前检查清单
 
 - [ ] `uv run pytest` 全绿；
+- [ ] `uv run mypy` 0 错误；
 - [ ] `uv run ruff check .` 与 `uv run ruff format --check .` 无输出；
 - [ ] `uv run --group docs sphinx-build -b html docs docs/_build/html -W` 无警告；
 - [ ] 新增/改名的公开符号已进入 `__all__`，并有对应测试；

@@ -24,13 +24,8 @@ hypernetx 的访问接口有隐藏成本：
 `H.edges[e]` 每次访问都会重建成员列表。多个指标各自遍历一次，就重复付一次代价。
 `Topology` 只走一次 `incidence_dict`，之后所有指标共享。
 
-实测（300 结点 / 800 超边，连续算 6 个指标）：
-
-```
-无共享（每次重建）：  163.82 ms
-共享索引：             84.56 ms
-加速：1.9×
-```
+收益取决于「复用程度」：同一超图上连续算多个指标时，全部命中缓存是上界，
+只共享索引、仍重算指标的中间档因指标而异。可复现的对照见第 5 节。
 
 ## 3. 缓存怎么判断「数据没变」
 
@@ -77,36 +72,37 @@ hypernetx 的访问接口有隐藏成本：
 ### 转换函数
 
 `convert_hypernetx_to_{xgi,hypergraphx,nxgraph}` 都改为复用 `Topology.members`，
-不再逐边访问 `H.edges[e]`。实测（300 结点 / 800 超边）：
-
-| 函数 | 耗时 |
-| --- | ---: |
-| `convert_hypernetx_to_nxgraph` | 3.94 ms |
-| `convert_hypernetx_to_hypergraphx` | 15.47 ms |
-| `convert_hypernetx_to_xgi` | 17.02 ms |
-| `get_hyperedge_weights` | 12.66 ms |
-
-复现方式：下面的收益表由一次性基准脚本测得，脚本未随仓库保留；表中的数值
-只用于说明优化量级，**不要当作当前版本的性能承诺**。要复测请按同一规模
-（200 结点 / 500 超边 / 每条 4 成员）自行计时，冷启动前先调用
-`honet._cache.clear()` 清空缓存。
+不再逐边访问 `H.edges[e]`：单次转换只遍历一遍成员表，与指标共用同一份索引。
 
 ## 5. 实测收益
 
-200 结点 / 500 超边 / 每条 4 成员：
+由 `tools/_bench.py` 生成（200 结点 / 500 超边 / 每条 4 成员，seed=0，
+每项取 3 次最小值）：
+
+```bash
+uv run python tools/_bench.py --nodes 200 --edges 500 --repeat 3
+```
 
 | 函数 | 冷启动 | 命中缓存 | 加速 |
 | --- | ---: | ---: | ---: |
-| `weighted_degree` | 5.94 ms | 0.03 ms | 174× |
-| `clustering_coefficient` | 43.83 ms | 0.05 ms | 822× |
-| `excess_average_degree` | 3.28 ms | 0.05 ms | 61× |
-| `betweenness_centrality` | 1219.40 ms | 0.06 ms | 21060× |
-| `calc_clustering_coefficient_g` | 51.85 ms | 0.13 ms | 404× |
-| `calc_entropy` | 1.82 ms | 0.03 ms | 55× |
-| `calc_natural_connectivity` | 4.65 ms | 0.04 ms | 122× |
+| `weighted_degree` | 7.31 ms | 0.02 ms | 332× |
+| `clustering_coefficient` | 37.64 ms | 0.02 ms | 1792× |
+| `excess_average_degree` | 1.64 ms | 0.02 ms | 76× |
+| `calc_clustering_coefficient_g` | 36.08 ms | 0.03 ms | 1117× |
+| `calc_entropy` | 0.38 ms | 0.02 ms | 20× |
+| `calc_natural_connectivity` | 1.63 ms | 0.02 ms | 81× |
+| `betweenness_centrality` | 1076.73 ms | 0.02 ms | 44128× |
 
-上表为重构完成时的一次性实测记录，脚本未随仓库保留（同类基准脚本已清理，
-避免 `docs/` 混入临时文件）。数值反映优化量级，不是当前版本的性能承诺。
+连续计算这 7 个指标：每次都重建索引 1279.86 ms，全部命中缓存 0.17 ms。
+
+口径与限制：
+
+- **冷启动**＝每次调用前 `honet._cache.clear()`，代表「每次重建索引」；
+  **命中缓存**＝先预热一遍再计时，代表「结果与索引全部复用」；
+- 命中缓存一列的 0.02 ms 基本是函数调用本身的下限，加速倍数因此极大，
+  只能读作「缓存生效」的证据，不要当作算法复杂度差异；
+- 本机基准环境为 Windows / Python 3.12.4。绝对值与机器强相关，**只用于
+  比较同机、同规模下的趋势**；跨版本回归请对比同一台机器上的两次输出。
 
 ## 6. 什么时候不该依赖缓存
 

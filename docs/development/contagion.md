@@ -113,10 +113,11 @@ EoN（Epidemics on Networks）是成对网络上的经典实现，公开 API 有
 1. **Gillespie 方法只支持 SIS / SIR**。hypernetx 只内置这两个的连续时间实现；
    其它模型请用 `Discrete` 或 `RandomGillespie`，传错会得到明确的 `ValueError`
    而不是静默错误结果。
-2. **确定性模型仍是静态参数**。`RandomDiscrete` / `RandomGillespie` 的 `tau` 与
-   `gamma` 支持传时间函数（见下方「时变参数」），但 `hon_sis` / `hon_sir` 等
-   确定性（平均场）实现仍只接受常数参数；需要时变请用随机模型，或按时间段
-   分段调用。
+2. **委托给 hypernetx 的路径仍是静态参数**。本包引擎（控制 / 脉冲 / 非 SIS、
+   SIR 模型）与两个随机方法都支持时变 `tau` / `gamma`（见下方「时变参数」）；
+   但 `SIS` / `SIR` 的 `Discrete`（无控制）与 `Gillespie` 方法最终调用
+   hypernetx 的 `discrete_SIS` 等函数，这些函数只接受常数。传函数时入口会抛
+   `TypeError` 并指明替代路径，不会把错误埋进第三方代码里。
 3. **`E` 仓室当前按「可被感染」处理**。SIER 里 S→E、E→I 都走感染力判定，
    这与部分文献把潜伏期设为固定时长的做法不同；如需固定时长，应扩展规格增加
    「停留时长」字段。
@@ -150,5 +151,11 @@ t, S, I = random_discrete_sis(H, seasonal, policy, rho=0.1, tmax=120, seed=0)
   `tmax=10, dt=1` 共求值 11 次；
 - **连续时间**（`random_gillespie_*`）事件时刻不固定，每轮事件按当前时刻求值；
 - 传常数时走快路径，不做任何额外求值，结果与旧版逐位一致；
-- `tau` 也可以直接传数值，等价于 `{2: 该值}`（只有成对交互）。
-- 确定性模型（`hon_sis` / `hon_sir`）仍只接受常数参数。
+- `tau` 也可以直接传数值，等价于 `{2: 该值}`（只有成对交互）；
+- **本包引擎**（`simulate(..., model="SIRS")`、带控制目标的 `Discrete`、
+  `hon_sis` / `hon_sir` 的控制与脉冲分支）同样支持函数参数：每步在进入结点
+  循环前求值一次，同一步内所有结点共用同一取值；
+- 常数参数走快路径：不额外求值、不额外消耗随机数，轨迹与引入时变支持之前
+  逐位一致（有回归测试固定）。
+- 委托给 hypernetx 的 `SIS` / `SIR`（`Discrete` 无控制、`Gillespie`）只接受
+  常数，传函数会抛 `TypeError`。

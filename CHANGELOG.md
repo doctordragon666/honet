@@ -30,7 +30,75 @@
 
 
 
-（暂无。新改动先登记在这里，定版本号时再搬进 dev 区。）
+### Added
+
+- **`hnxs_global` 支持多指标汇总**
+  - 新增 `metrics` 参数：`hnxs_global({2020: H1, 2021: H2}, metrics=["香农熵", "自然连通度"])`
+    按传入顺序输出多列；不传时仍只有「高阶网络可约性」一列，**默认输出形状不变**。
+  - 可选指标名：`高阶网络可约性`（加权口径）、`香农熵`、`信息增益`、`全局聚类系数`、
+    `自然连通度`。全部复用已有实现，不在汇总函数里重写算法；未知或空指标名会抛
+    `ValueError` 并列出可选名。
+  - 与 `draw_hnxs_global` 的联动有测试固定：图例条目数等于列数，标签即指标名。
+- **确定性传播模型支持时变参数**
+  - `simulate` / `hon_sis` / `hon_sir` 的 `tau`、`gamma` 现在可以是
+    `Callable[[float], ...]`，与本包随机模型的语义一致：每步用当前时刻求值一次，
+    同一步内所有结点共用同一取值。
+  - 常数参数走快路径，不额外求值、不额外消耗随机数，轨迹与改动前**逐位一致**
+    （12 组模型 × 种子的对照实测）。
+  - 委托给 hypernetx 的 `SIS`/`SIR`（`Discrete` 无控制、`Gillespie`）只接受常数，
+    传函数时入口抛 `TypeError` 并指明替代路径，不再把错误埋进第三方代码。
+- **时变系统的最优控制（LTV）**
+  - `optimal_control` 的 `A` / `B` 可传时间函数：用冻结系数积分求增广系统的状态
+    转移矩阵，再解两端边值问题；常数（含「常数函数」）与常系数路径一致
+    （状态差 ≤1e-10，能量相对差 ≤1e-9）。
+  - 全局一阶收敛：步长减半时轨迹差约减半（实测比值 1.96–2.00，有收敛阶测试）。
+    `B(t)` 中途变形、时间网格少于 2 个区间、`λ` 块奇异都给出可读 `ValueError`。
+  - 时变 `A` / `B` 只支持连续时间；离散时间路径仍要求常数矩阵。
+- **类型检查基线**
+  - `pyproject.toml` 新增 `[tool.mypy]`（`files = ["src/honet"]`、
+    `ignore_missing_imports`、`warn_unreachable` 等），修掉 30 个存量错误后
+    `uv run mypy` 为 0 错误；CI 每个 Python 版本都跑类型检查。
+- **依赖兼容矩阵与自动升级**
+  - CI 新增 `deps` job：`lowest-direct`（把直接依赖降到声明下限）与 `latest`
+    （`--upgrade`）两条路径各跑一遍全量测试。下限一侧首次上线先设为观察项，
+    确认稳定后转为必过。
+  - 新增 `.github/dependabot.yml`：Actions 与 Python 依赖每周提 PR，按
+    analysis / conversion / viz 分组；`hypernetx` 的大版本升级不自动提。
+- **性能基准脚本**
+  - 新增 `tools/_bench.py`：固定 seed 与规模（默认 200 结点 / 500 超边 / 每条 4 成员），
+    输出可直接粘进文档的 Markdown 表（冷启动 vs 命中缓存、连续多指标的复用收益），
+    支持 `--nodes/--edges/--members/--repeat/--seed`。
+
+### Changed
+
+- **测试分层与快速子集**
+  - 注册 `slow` 标记：`pytest -m "not slow"` 约 16 s 跑完 861 个用例（全量约 32 s）。
+    当前只标记两项：`calc_assortativity` 的 1000×1000 零模型重排（约 18 s）与
+    子进程导入检查（约 3 s）。
+  - `pytest-xdist` 进入 dev 组，可本地 `-n auto`；本套件耗时集中在那一个慢用例上，
+    实测并行更慢，因此 **CI 保持串行**，理由写进开发指南。
+- **`hnxs_global` 的文档与测试**：新增 5 条用例（列顺序、逐值一致、默认行为等价、
+  未知/空指标名报错），`docs/development/architecture.md` 与性能文档同步实测数字。
+- **性能文档改为可复现**：删掉「脚本未随仓库保留」的一次性数字，改为
+  `tools/_bench.py` 的命令与输出，并注明「绝对值为本机口径，只用于同机趋势比较」。
+- **控制/传播/架构文档同步**：`control.md` 的「LTV 最优控制尚未实现」改写为已支持
+  及其数值口径；`contagion.md` 的「确定性模型仍是静态参数」改为「委托给 hypernetx
+  的路径仍是静态参数」；`architecture.md` 明确 hypernetx 只支持 2.4.3+。
+- **开发指南补充命令**：`uv run mypy`、`pytest -m "not slow"`、并行说明与提交前清单。
+
+### Fixed
+
+- **`sis_phase` 偶发 `AttributeError`**
+  - `stability_check` 不再调用 `hypernetx.dist_stats`（该接口不属于稳定 API，2.x 各小
+    版本会改内部字段，换版本即抛 `AttributeError: 'Hypergraph' object has no attribute
+    ...`），改用项目自己的拓扑索引取度序列。均值与顺序无关，判定结果不变。
+  - 新增回归测试：把 `hypernetx.dist_stats` 换成必抛 `AttributeError` 的桩函数后，
+    `is_stable` / `sis_phase` 仍正常工作。
+- **模型注册表跨用例污染**
+  - `tests/test_contagion_models.py` 增加 autouse 夹具：每个用例前换上注册表浅拷贝，
+    用例结束即丢弃；并新增「自定义模型不遮蔽内置模型解析」「文件末尾注册表仍干净」
+    两条断言，避免污染只在特定执行顺序下暴露。
+
 
 ## [dev] — `X.Y.Z.devN`（仅 TestPyPI）
 
