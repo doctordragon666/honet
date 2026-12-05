@@ -32,6 +32,10 @@
 
 ### Added
 
+- **CI：push / PR 测试与文档校验**
+  - 新增 `.github/workflows/ci.yml`：Python 3.12 / 3.13 跑 `ruff check`、
+    `ruff format --check` 与全量测试，另有 `sphinx-build -W` 文档构建 job。
+  - 3.13 暂设 `continue-on-error`，待确认 geopandas / HAT 的 wheel 可用性后转为必过。
 - **Sphinx 文档站 + GitHub Pages 自动部署**
   - `docs/` 改为 Sphinx（MyST + furo）源目录，分「使用指南 / API 参考 / 开发文档」三部分；
     原先散落的 `ARCHITECTURE.md` / `DEVELOPMENT.md` / `PERFORMANCE.md` / `CONTAGION.md` /
@@ -139,6 +143,17 @@
   - `honet.attack` 的两处模块级 import 与 `execute_attack` 的度量调用同步改到新路径。
 
 ### Fixed
+
+- **干净环境与发布工作流跑不了测试**
+  - `dev` 组只含 pytest / ruff / pandas，而测试文件顶层会 `import hypernetx`、
+    `import matplotlib`；按旧文档执行 `uv sync` 后测试在收集阶段即失败。
+    开发指南、`AGENTS.md` 与发布指南统一改为 `uv sync --group dev --extra all`。
+  - 发布工作流同步改安装命令，并在测试前显式 `import` 关键依赖，缺包时给出可读错误。
+  - `tests/test_package.py` 新增测试环境自检，缺包时直接提示修复命令。
+
+- **迁移测试依赖仓库外绝对路径**：`test_load_map_data` 读取
+  `D:\1-Project\Paper\...\test.shp`，在 CI 与其他机器上必然失败；GeoJSON 真实读取
+  已由 `tests/test_io.py` 覆盖，故移除该用例并在迁移原则中记录。
 
 - **`_cache` 对时序网络完全失效，且一级校验会误判命中**
   - `_cache.structure` 通过 `H.edges.incidence_dict` 取成员总数，而
