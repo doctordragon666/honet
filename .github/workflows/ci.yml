@@ -1,0 +1,70 @@
+# push / PR 的常规校验：测试、静态检查、文档构建。
+#
+# 与发布工作流的分工：
+# * 本工作流只校验，不发布任何东西；
+# * 文档部署仍由 docs.yml 在推 main 时完成，这里只跑 -W 构建，提前发现断链与缺符号。
+#
+# 依赖安装统一用 `--extra all`：测试文件顶层会 import hypernetx / matplotlib，
+# dev 组本身不含这些可选依赖，只装 dev 组会在收集阶段失败。
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# 同一分支只保留最新一次运行，避免旧提交的慢任务占住队列
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: 测试与静态检查 (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    # 3.13 的 geopandas / HAT wheel 可用性尚未确认（TODO Q2）：
+    # 先跑但不阻塞合并，确认可用后删掉这一行。
+    continue-on-error: ${{ matrix.python-version == '3.13' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python-version }}
+
+      - name: 安装依赖（dev 组 + 全部 extras）
+        run: uv sync --group dev --extra all
+
+      - name: 静态检查
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: 测试
+        run: uv run pytest -q
+
+  docs:
+    name: 文档构建 (-W)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: 安装文档工具链（autodoc 需要真实 import 分析子包）
+        run: uv sync --group docs --extra all
+
+      - name: 构建 HTML（警告即错误）
+        run: uv run --group docs sphinx-build -b html docs docs/_build/html -W --keep-going
