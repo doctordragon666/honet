@@ -53,9 +53,7 @@ _ALIASES = {"draw_sis_conmmunity": "draw_sis_community"}
 #: 两个下划线开头的辅助函数同样可惰性访问（``honet.plot._sub_draw_sis_community``），
 #: 但不列入 ``__all__``，避免 ``from honet.plot import *`` 污染调用方命名空间；
 #: 历史错拼别名 ``draw_sis_conmmunity`` 同理不列入。
-__all__ = sorted(
-    name for name in _EXPORTS if not name.startswith("_") and name not in _ALIASES
-)
+__all__ = sorted(name for name in _EXPORTS if not name.startswith("_") and name not in _ALIASES)
 
 
 def __getattr__(name: str):
