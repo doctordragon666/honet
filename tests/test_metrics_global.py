@@ -1,4 +1,4 @@
-"""``honet.metrics`` 全局指标函数的单元测试。
+"""``honet.metrics`` 全局 / 超边指标函数的单元测试。
 
 覆盖点：
 * ``calc_entropy``：度分布香农熵，与手工算出的熵一致；退化输入取 0；
@@ -11,6 +11,8 @@
 * ``sub_reducibility`` / ``calc_reducibility``：加权修正版与官方无权版的关系、
   参数校验、输入类型校验；
 * ``hnxs_global``：多超图汇总成 DataFrame 的形状与取值；
+* ``get_avg_degree_by_edge_size``：按超边大小分组的平均度，分母是全部结点
+  （组内零度结点也计入），空图返回空映射，重复调用命中缓存；
 * 惰性导出契约：``import honet.metrics`` 不拉第三方依赖，且访问后包属性是
   函数而不是被 import 机制写回的模块对象。
 
@@ -39,6 +41,7 @@ from honet.metrics import (
     calc_information_gain,
     calc_natural_connectivity,
     calc_reducibility,
+    get_avg_degree_by_edge_size,
     hnxs_global,
     sub_reducibility,
     temporal_closeness_centrality,
@@ -365,6 +368,64 @@ class TestHnxsGlobal:
         table = hnxs_global({2019: hgx_uniform})
         assert list(table.index) == [2019]
         assert 0.0 <= table.loc[2019, "高阶网络可约性"] <= 1.0
+
+
+class TestAvgDegreeByEdgeSize:
+    """超边级指标 ``get_avg_degree_by_edge_size``。
+
+    这个函数此前只由历史迁移测试覆盖（``tests/test_hypertrade_migration.py``），
+    在常规套件里是 0% 覆盖；这里按 honet 现行接口重写断言，并补齐空图、
+    单一规模、零度结点与缓存四条边界，使该模块不再依赖单一测试文件。
+    """
+
+    def test_grouped_average_divides_by_all_nodes(self) -> None:
+        """分组平均度的分母是**全部结点**，组内零度的结点也计入。
+
+        7 个结点、5 条超边；size=2 组内结点度为 2,2,1,1,0,0,0（和为 6），
+        size=3 组为 1,1,1,0,0,0,0（和为 3），size=4 组为 1,1,1,1,0,0,0（和为 4）。
+        """
+        H = hnx.Hypergraph(
+            {
+                "e1": [1, 2],
+                "e2": [2, 3],
+                "e3": [1, 2, 3],
+                "e4": [4, 5, 6, 7],
+                "e5": [1, 4],
+            }
+        )
+
+        result = get_avg_degree_by_edge_size(H)
+
+        assert sorted(result) == [2, 3, 4]
+        assert result[2] == pytest.approx(6 / 7)
+        assert result[3] == pytest.approx(3 / 7)
+        assert result[4] == pytest.approx(4 / 7)
+
+    def test_empty_hypergraph_returns_empty_mapping(self) -> None:
+        """没有任何结点时返回空映射，而不是抛异常或除零。"""
+        assert get_avg_degree_by_edge_size(hnx.Hypergraph()) == {}
+
+    def test_single_edge_size(self) -> None:
+        """只有一种超边大小时，结果只有一个键，且分母仍是全部结点。"""
+        H = hnx.Hypergraph({"e1": ["a", "b", "c"], "e2": ["a", "b"]})
+
+        result = get_avg_degree_by_edge_size(H)
+
+        assert result[2] == pytest.approx(2 / 3)  # a、b 各 1 次 / 3 个结点
+        assert result[3] == pytest.approx(1.0)  # a、b、c 各 1 次 / 3 个结点
+
+    def test_repeated_call_hits_cache(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """结构未变时重复调用直接返回缓存，不重新计算。"""
+        from honet.metrics import edgemetrics
+
+        H = hnx.Hypergraph({"e1": ["a", "b"], "e2": ["b", "c", "d"]})
+        first = get_avg_degree_by_edge_size(H)
+
+        def fail(_topology: object) -> dict[int, float]:
+            raise AssertionError("缓存未命中：相同结构被重复计算")
+
+        monkeypatch.setattr(edgemetrics, "_compute", fail)
+        assert get_avg_degree_by_edge_size(H) == first
 
 
 class TestLazyExport:

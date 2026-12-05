@@ -14,6 +14,10 @@
 4. **不迁入依赖仓库外数据文件的用例**：原 ``test_load_map_data`` 读取本机
    绝对路径下的 shapefile，无法在 CI 复现；等价的真实读取覆盖见
    ``tests/test_io.py::TestLoadMapData::test_read_geojson``。
+5. **已迁回常规套件的用例不重复保留**：原 ``test_get_avg_degree_by_edge_size``
+   覆盖的是仍在维护的 ``honet.metrics`` 超边指标，现由
+   ``tests/test_metrics_global.py::TestAvgDegreeByEdgeSize`` 承担（含空图、
+   单一规模、零度结点、缓存命中四条边界），本文件不再保留副本。
 
 原库与 honet 的接口差异（迁移时逐条确认过）：
 
@@ -73,7 +77,6 @@ from honet.metrics import (
     calc_clustering_coefficient_g,
     calc_entropy,
     calc_reducibility,
-    get_avg_degree_by_edge_size,
     weighted_degree,
 )
 
@@ -245,23 +248,6 @@ class TestDump:
 
 class TestMetrics:
     """迁移自 ``test_honmetric.py``。"""
-
-    def test_get_avg_degree_by_edge_size(self):
-        """按超边规模分组求全部结点的平均度。"""
-        edges = {
-            "e1": {1, 2},  # 大小 2
-            "e2": {2, 3},  # 大小 2
-            "e3": {1, 2, 3},  # 大小 3
-            "e4": {4, 5, 6, 7},  # 大小 4
-            "e5": {1, 4},  # 大小 2
-        }
-        H = hnx.Hypergraph(edges)
-        avg_degrees = get_avg_degree_by_edge_size(H)
-
-        # 分母是全部 7 个结点：size=2 时度依次为 2,2,1,1,0,0,0，和为 6
-        assert avg_degrees[2] == 6 / 7
-        assert avg_degrees[3] == 3 / 7
-        assert avg_degrees[4] == 4 / 7
 
     def test_calc_reducibility_returns_expected_value_for_simple_hypergraph(self):
         """两层超边都只含 size=2，可约性为 1，代表层为 (2,)。"""
