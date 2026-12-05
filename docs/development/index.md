@@ -13,11 +13,15 @@
 | uv | ≥ 0.10 | `uv --version` |
 
 ```bash
-uv sync          # 安装运行依赖 + dev 组（pytest、ruff、pandas）
+# dev 组只有 pytest / ruff / pandas；测试文件顶层会 import hypernetx 与 matplotlib，
+# 因此必须连同全部 extras 一起安装（CI 用的也是这条命令）。
+uv sync --group dev --extra all
 ```
 
 依赖与打包元数据**只**来自 `pyproject.toml`。不要新增 `requirements.txt`、
 `setup.py`、`setup.cfg`、`Pipfile` 或 poetry 配置；锁文件只保留 `uv.lock`。
+`--extra all` 会装齐分析层（hypernetx / numpy / scipy / HAT 等）与绘图（matplotlib /
+geopandas）依赖；只跑核心容器测试时可以省略，但全量测试会因缺包在收集阶段失败。
 
 ## 1. 目录结构
 

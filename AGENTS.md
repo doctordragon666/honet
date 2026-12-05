@@ -56,7 +56,8 @@ from honet import Hypergraph, HypergraphNetworkW, incidence_matrix  # 全部从�
 ## 在本仓库贡献代码时
 
 ```bash
-uv sync
+# dev 组不含分析层可选依赖，跑测试必须一并装齐（与 CI 一致）
+uv sync --group dev --extra all
 uv run pytest
 uv run ruff check .
 uv run ruff format --check .

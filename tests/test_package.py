@@ -10,10 +10,13 @@
 
 from __future__ import annotations
 
+import importlib
 import re
 import tomllib
 from importlib.metadata import version as metadata_version
 from pathlib import Path
+
+import pytest
 
 import honet
 
@@ -72,3 +75,22 @@ class TestVersionConsistency:
         """
         pattern = re.compile(r"^\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?$")
         assert pattern.match(honet.__version__), f"非 PEP 440 版本号：{honet.__version__}"
+
+
+class TestTestEnvironment:
+    """测试环境自检：缺可选依赖时给出可直接执行的修复命令。
+
+    ``dev`` 组只含 pytest / ruff / pandas，而测试文件顶层会 import hypernetx 与
+    matplotlib；缺包时 pytest 只会抛一串收集错误，很难看出该装什么。这里把
+    问题收敛成一条带命令的失败信息。
+    """
+
+    @pytest.mark.parametrize("module", ["hypernetx", "matplotlib"])
+    def test_optional_test_dependency_installed(self, module: str) -> None:
+        """测试所需的分析层 / 绘图依赖必须可用。"""
+        try:
+            importlib.import_module(module)
+        except ImportError:
+            pytest.fail(
+                f"测试依赖 {module!r} 未安装。请在仓库根目录执行：uv sync --group dev --extra all"
+            )
