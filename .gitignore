@@ -38,3 +38,4 @@ Thumbs.db
 
 # twine 凭据文件（含明文 token，只提交 .pypirc.example）
 .pypirc
+.workbuddy/
