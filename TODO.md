@@ -16,7 +16,7 @@
 | AI 说明 | `llms.txt` 覆盖 10 个子包 / 156 个导出 | `uv run python tools/_check_llms.py` |
 | CI | ruff + mypy + 测试（3.12/3.13）+ 依赖矩阵（最低/最新）+ llms 校验 + 文档构建 | `.github/workflows/ci.yml` |
 | 自动升级 | Dependabot 每周更新 GitHub Actions 与 uv 依赖 | `.github/dependabot.yml` |
-| 版本 | `0.2.0.dev1`（开发版，待发 TestPyPI）；PyPI 最新稳定版仍是 `0.1.1` | `pyproject.toml`、`CHANGELOG.md` |
+| 版本 | `0.2.0`（正式版，已推送并打标签 `v0.2.0`，待工作流发布）；PyPI 上仍为 `0.1.1` | `pyproject.toml`、`CHANGELOG.md` |
 
 ## 优先级定义
 
@@ -32,26 +32,26 @@
 
 ## 二、[P2] 后续优化
 
-### P2-7 版本晋级与发布（rc1 已就绪，上传冒烟**阻塞**）
+### P2-7 版本晋级与发布（0.2.0 已定版推送，等待工作流发布）
 
-**已完成**：`0.2.0.dev1` 按通道规则晋级为 `0.2.0rc1`（`990367b`，已推送并打标签
-`v0.2.0rc1`）；CHANGELOG 的 dev 区并入 rc 区并清空；产物 `twine check` 双 PASSED。
+**已完成**：`0.2.0.dev1` → `0.2.0rc1` → `0.2.0` 全链路晋级（`399669c`，标签 `v0.2.0`）；
+CHANGELOG 的 dev / rc 区内容依次并入 stable 区并清空；产物 `twine check` 双 PASSED。
 
-**剩余步骤（阻塞在上传凭据）**
-1. 上传候选版到 TestPyPI：`uvx twine upload --repository testpypi dist/*`
-   （本地产物：`dist/honet-0.2.0rc1-py3-none-any.whl`、`dist/honet-0.2.0rc1.tar.gz`）。
-2. 安装冒烟：`pip install -i https://test.pypi.org/simple/ honet==0.2.0rc1`，
-   验证 `import honet`、四种网络形态与分析子包入口可用。
-3. 冒烟通过后定 `0.2.0`：`uv version 0.2.0`，CHANGELOG 内容搬进 stable 区，
-   由定时工作流（或手动 dispatch）发正式 PyPI。
+**剩余步骤（不需要本地凭据）**
+1. 在 Actions 页手动触发 `Scheduled PyPI Release`（`workflow_dispatch`），或等每周一
+   03:00 UTC 的定时运行；工作流会在版本为稳定版且 PyPI 上不存在时，跑测试 → 构建 →
+   `twine check` → 经 Trusted Publishing（OIDC）上传。
+2. 上传后核对 PyPI 页面：元数据、README 渲染、`py.typed`、extras 声明。
 
-**阻塞原因**
-上传 TestPyPI / PyPI 需要维护者的账号凭据或 trusted publisher 配置，仓库内无法自动化；
-工作流与产物都已就绪，缺的是发布权限。
+**前置条件**
+- PyPI 侧必须已配置 trusted publisher（pending publisher），否则工作流在换取 token
+  这一步报 `invalid-publisher`，步骤见 `docs/development/publishing.md`。
+- 工作流本身只跑 `ruff` + 测试 + 构建，未跑 `mypy`（mypy 在 `ci.yml` 门禁）——是否补一步
+  保持两处一致，待维护者决定。
 
 **待确认**
-- `docs/development/publishing.md` 写 rc 对应分支 `release/0.2` + 标签 `v0.2.0rc1`；
-  本次 rc 直接从 `main` 打出并在 `main` 上打标签，是否补建 `release/0.2` 分支需维护者确认。
+- `docs/development/publishing.md` 写 rc 对应分支 `release/0.2`；本次 rc 与正式版都直接在
+  `main` 上打标签，是否补建该分支或改文档，待维护者决定。
 
 **验收标准**
 - TestPyPI 安装后 `import honet` 与各入口均可用。
