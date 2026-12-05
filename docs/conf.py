@@ -15,6 +15,9 @@
 from __future__ import annotations
 
 import sys
+import tomllib
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as _dist_version
 from pathlib import Path
 
 # 让 autodoc 在没有安装包时也能导入（CI 与本地 uv sync 后其实都已安装，
@@ -27,7 +30,14 @@ sys.path.insert(0, str(_ROOT / "src"))
 project = "honet"
 author = "DoctorDragon"
 copyright = "2026, DoctorDragon"  # noqa: A001 - Sphinx 约定的配置名
-release = "0.1.1"
+
+# 版本号只有 `pyproject.toml` 一个真源：优先读已安装的分发包元数据，
+# 未安装时回退到直接解析 pyproject.toml，避免文档里出现过期版本号。
+try:
+    release = _dist_version("honet")
+except PackageNotFoundError:
+    release = tomllib.loads((_ROOT / "pyproject.toml").read_text("utf-8"))["project"]["version"]
+
 language = "zh_CN"
 
 # -- 通用配置 ----------------------------------------------------------------

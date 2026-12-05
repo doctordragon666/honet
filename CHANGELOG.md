@@ -28,9 +28,15 @@
 
 ---
 
-## [Unreleased]
 
-### Added
+
+（暂无。新改动先登记在这里，定版本号时再搬进 dev 区。）
+
+## [dev] — `X.Y.Z.devN`（仅 TestPyPI）
+
+### [0.2.0.dev1] - 2026-12-05
+
+#### Added
 
 - **CI：push / PR 测试与文档校验**
   - 新增 `.github/workflows/ci.yml`：Python 3.12 / 3.13 跑 `ruff check`、
@@ -50,7 +56,63 @@
   `_make_examples.py`（→ `examples/*.ipynb`）、`_make_architecture.py`
   （→ `docs/_static/architecture.{svg,png}`）、`_example_sources/`、`_make_api.py`。
 
-### Changed
+- **控制框架新增能量积分、归一化与统计检验**（参考 nctpy）
+  - `_energy_integration.py`：`integrate_control_energy`（Simpson 法则积分
+    `∫u²dt`）、`minimum_energy_fast`（Simpson 型 Gramian 数值积分）、
+    `minimum_energy_exact`（精确块指数解）。
+  - `_normalization.py`：`normalize_state`（欧氏范数归一化）、
+    `normalize_weights`（秩变换 + 缩放 + 常数）、`null_p_value`（加一平滑
+    经验 p 值）、`fdr_p_values`（BH 步进法）、`label_to_state`（标签整数编码）。
+  - **与 nctpy 逐位一致**：`normalize_weights` 误差 0.0。注意 nctpy 的
+    `add_constant` 是整体 +1（结果落 `[1,2]`），不是缩放到 `(0,1]`；
+    第一版按后者实现，对照后发现偏离，已修正。
+  - nctpy 的 `integrate_u` 自身在 scipy >= 1.14 上崩溃（同样的 `simps`
+    版本比较 bug），无法数值对照；本实现直接用现存的 `scipy.integrate.simpson`。
+
+- **控制框架新增前向仿真与批量控制任务**（参考 nctpy）
+  - `_simulate_system.py`：`simulate_system` 给定输入正算轨迹（连续时间用
+    增广矩阵指数的精确分段推进，离散时间直接迭代）；`simulate_impulse`
+    封装阶跃刺激场景。
+  - `_batch_control.py`：`expand_states` 把标签向量展开成初态/终态矩阵；
+    `control_energy_matrix` 一次算出所有状态对之间的控制能量，
+    `BatchEnergyResult` 提供 `hardest()` / `easiest()` / `as_dict()`。
+  - **闭环自检**：反解（`minimum_energy_control`）的输入喂回前向仿真，
+    终点误差 1.5e-04；批量能量与逐条反解相对差 2.4e-07。这两个测试把
+    「反解」与「正算」两个方向的模块绑定在一起，任一侧改动都会被捕获。
+
+- **控制框架新增稳态层：网络控制入口 + 带约束最优控制**（参考 nctpy）
+  - 补齐与 nctpy 对齐的三块能力，全部只用 numpy / scipy：
+  - **稳态与能量分析**（`_steady_state.py`）：`matrix_normalization` 谱归一化、
+    `is_stable` 稳定性判定、`infinite_gramian`（Lyapunov 方程，支持连续/离散）、
+    `gramian_auto` 按时域自动选择。不稳定系统抛 `ValueError` 而非返回 `nan`。
+  - **可控性度量**（`_metrics.py`）：`average_controllability`（平均可控性）、
+    `modal_controllability`（模态可控性）、`control_energy_ranking`（结点排名）。
+  - **带状态轨迹约束的最优控制**（`_optimal_control.py`）：`optimal_control`
+    用 Hamiltonian 状态-协态法求解 `J = ∫[ρ‖u‖² + ‖S(x-x_r)‖²]dt`，
+    支持连续/离散两种时间系统。
+  - 与 nctpy 数值对照：归一化 / 无限 Gramian / 平均可控性 / 模态可控性
+    误差 ≤1.1e-15；`optimal_control` 与 `get_control_inputs` 状态误差 ≤7.8e-16。
+  - 发现 nctpy 自身 bug（scipy 版本字符串比较误判，调用已移除的
+    `sp.integrate.simps`），已在文档记录，本实现不受影响。
+
+- **控制框架：从「控制哪些结点」扩展到「怎么控制」**（详见 `docs/CONTROL.md`）
+  - 原先 `honet.control` 只有拓扑层（dilation 检测 / 可达性 / 最小驱动集），
+    缺少动力学、耦合与控制律。新增两层补齐：
+  - **动力学层**（移植 Ma et al., Physica A 653 (2024) 130108）：
+    `HypergraphControlSystem` 把「结点动力学 + 高阶耦合 + 外部输入」组装成
+    `Ẋ = 𝒜X + ℬU`；`hypergraph_laplacian` 构造 m-阶广义 Laplacian；
+    `kalman_rank` / `pbh_rank` / `gramian_rank` 三个可控性判据；
+    `minimum_energy_control` 给出最小能量控制律与状态轨迹。
+  - **单纯形层**（移植周进等, 中国科学: 信息科学 54(3) 2024）：
+    `generalized_laplacian` 构造 `c₁L⁽¹⁾ + c₂L⁽²⁾`；`fiedler_vector` /
+    `algebraic_connectivity` 取谱量；`simplex_delta` 计算选择指标 `Δ^s`；
+    `rank_simplices` 给出牵制优先级；`pinning_matrix` 构造牵制矩阵。
+  - 复现论文四例的 Kalman 秩（10 / 9 / 8 / 6）与最小能量驱动
+    （误差 3.9e-04 / 2.9e-05）；复现脑网络表 1 的 12 个 `Δ^s` 排名
+    （12/12 一致）与定理 3 的一阶近似（预测 0.003992 / 实测 0.003992）。
+  - 两层都只用 numpy / scipy，不需要 HAT；`import honet` 仍不引入第三方依赖。
+
+#### Changed
 
 - **公开清单收缩：历史私有名与错拼别名已移除**
   - `honet.contagion._parse_strategy` 与 `honet.plot.draw_sis_conmmunity` 不再出现在
@@ -133,8 +195,6 @@
 - 新增 `docs/_make_examples.py`：把带 `# %%` 标记的 `.py` 描述文件执行成 notebook，
   输出与 `execution_count` 一并写入，避免手写 notebook 输出过时。
 
-### Changed
-
 - **`honet.metrics` 实现按粒度收敛为三个模块**（公开 API 与函数签名全部不变）
   - 原先 14 个指标各占一个文件（`calc_entropy.py` / `weighted_degree.py` / …），
     文件名与公开函数名相同，导致「子模块 import 会遮蔽同名包属性」这一隐患，
@@ -151,7 +211,50 @@
     `honet.metrics` 顶层或新的三个模块导入。
   - `honet.attack` 的两处模块级 import 与 `execute_attack` 的度量调用同步改到新路径。
 
-### Fixed
+- **传播模型改为规格驱动，新增模型无需改引擎**（详见 `docs/CONTAGION.md`）
+  - 新增 `honet.contagion._model.CompartmentModel`：用声明式规格描述仓室、
+    传染态与状态转移图，替代原先散落各处的 `is_sir` 布尔分叉
+    （`_discrete.py` 9 处、`_random_models.py` 7 处）。
+  - 新增 `simulate` 统一入口；`hon_sis` / `hon_sir` 收敛为薄封装，消除了两者
+    之间 95% 的重复代码，行为与旧签名保持不变。
+  - 内置模型扩展到 `SIS` / `SIR` / `SIRS` / `SIER` / `SEIR` / `SI`；
+    通过 `register_model` 可注册任意自定义仓室模型（测试用五仓室 `SIQD` 验证）。
+  - 状态名开放：除惯例的 S/E/I/R 外，允许 D（接种）、Q（隔离）、V（疫苗）等。
+  - `is_sir_like` 改用可达性分析：SIRS 的 R 经 R→S 仍可回到易感，故判为循环型
+    而非吸收型。
+  - 新增显式随机源 `rng` 参数（借鉴 EoN 的 `fast_SIR(..., rng=...)`）：
+    可并行/嵌套运行互不干扰的模拟，且不污染全局随机状态。
+  - 数值兼容性：重构前后在 SIS/SIR 上做逐位对照，48 组（6 配置 × 4 seed ×
+    2 tmax）全部完全一致。
+- **核心层保持零第三方依赖**：分析子包通过新增的 `honet._lazy`（PEP 562 惰性导出）
+  按需加载，`import honet` 不会引入 numpy / pandas / hypernetx 等包；缺依赖时只在
+  真正访问对应功能时抛出带 `honet[extra]` 安装提示的 `ImportError`。
+- 新增 `honet._hnx` 兼容层，隔离 hypernetx 1.x 与 2.x 的接口差异（2.x 移除了
+  `H.nodes.degree`、`H.edges.members()`、`H.edges.size`、`hnx.bipartite()` 等）。
+- 旧库的驼峰命名（如 `honSIS` / `RandomDiscrete_SIS` / `extract_community_partition`
+  的 `Method` 枚举值）保留为别名，指向同一个 snake_case 实现，便于旧代码平滑迁移。
+- **性能：减少重复计算与对象转换**（详见 `docs/PERFORMANCE.md`）
+  - 新增 `honet._topology`：把 hypernetx 对象一次性抽取成拓扑快照
+    （成员 / 隶属 / 度 / 规模），多个指标共享同一份结构，不再各自遍历。
+    改用 `H.edges.incidence_dict`（近 0ms）替代逐边 `H.edges[e]`（500 条边约 3.2ms）。
+  - 新增 `honet._cache`：按「结构特征 + 内容指纹」两级校验的缓存。
+    第一级只比较 `(超边数, 结点数, 成员总数)` 三个整数，命中时不计算指纹；
+    结构一变立即失效，不会返回过期结果。按 `id()` 索引并用
+    `weakref.finalize` 清理，对象回收后条目自动释放。
+  - `clustering_coefficient` 复杂度从 O(结点数 × 超边数) 降到 O(Σ 成员数²)。
+  - `weighted_degree` 在无权超图上直接取度值，不再构造关联矩阵。
+  - `get_avg_degree_by_edge_size` 改为按超边规模分桶，不再构造稠密矩阵。
+  - `betweenness_centrality` 复用索引建图并缓存结果，新增 `samples` 参数支持采样近似。
+  - `calc_entropy` / `calc_natural_connectivity` / `calc_reducibility` 结果缓存；
+    `calc_reducibility` 的 hypernetx → hypergraphx 转换结果也被复用。
+  - `execute_attack` 的默认度量改为复用 `calc_natural_connectivity`，避免每步重复求特征值。
+  - 实测（200 结点 / 500 超边）：缓存命中后各指标提速 55×–21000×；
+    连续计算 6 个指标时共享索引带来 1.9× 整体加速。
+- **文档版本号不再手写**：`docs/conf.py` 的 `release` 改为读取分发包元数据
+  （未安装时回退解析 `pyproject.toml`），与 `honet.__version__` 同源，避免文档站
+  显示过期版本号。
+
+#### Fixed
 
 - **干净环境与发布工作流跑不了测试**
   - `dev` 组只含 pytest / ruff / pandas，而测试文件顶层会 `import hypernetx`、
@@ -200,120 +303,8 @@
   说明「核心层 → 适配层 → 分析层」的单向依赖关系。
 - 新增可选依赖组 `honet[analysis]`、`honet[viz]`、`honet[excel]`、`honet[hat]`、`honet[all]`。
 
-### Added
-
-- **控制框架新增能量积分、归一化与统计检验**（参考 nctpy）
-  - `_energy_integration.py`：`integrate_control_energy`（Simpson 法则积分
-    `∫u²dt`）、`minimum_energy_fast`（Simpson 型 Gramian 数值积分）、
-    `minimum_energy_exact`（精确块指数解）。
-  - `_normalization.py`：`normalize_state`（欧氏范数归一化）、
-    `normalize_weights`（秩变换 + 缩放 + 常数）、`null_p_value`（加一平滑
-    经验 p 值）、`fdr_p_values`（BH 步进法）、`label_to_state`（标签整数编码）。
-  - **与 nctpy 逐位一致**：`normalize_weights` 误差 0.0。注意 nctpy 的
-    `add_constant` 是整体 +1（结果落 `[1,2]`），不是缩放到 `(0,1]`；
-    第一版按后者实现，对照后发现偏离，已修正。
-  - nctpy 的 `integrate_u` 自身在 scipy >= 1.14 上崩溃（同样的 `simps`
-    版本比较 bug），无法数值对照；本实现直接用现存的 `scipy.integrate.simpson`。
-
-### Added
-
-- **控制框架新增前向仿真与批量控制任务**（参考 nctpy）
-  - `_simulate_system.py`：`simulate_system` 给定输入正算轨迹（连续时间用
-    增广矩阵指数的精确分段推进，离散时间直接迭代）；`simulate_impulse`
-    封装阶跃刺激场景。
-  - `_batch_control.py`：`expand_states` 把标签向量展开成初态/终态矩阵；
-    `control_energy_matrix` 一次算出所有状态对之间的控制能量，
-    `BatchEnergyResult` 提供 `hardest()` / `easiest()` / `as_dict()`。
-  - **闭环自检**：反解（`minimum_energy_control`）的输入喂回前向仿真，
-    终点误差 1.5e-04；批量能量与逐条反解相对差 2.4e-07。这两个测试把
-    「反解」与「正算」两个方向的模块绑定在一起，任一侧改动都会被捕获。
-
-### Added
-
-- **控制框架新增稳态层：网络控制入口 + 带约束最优控制**（参考 nctpy）
-  - 补齐与 nctpy 对齐的三块能力，全部只用 numpy / scipy：
-  - **稳态与能量分析**（`_steady_state.py`）：`matrix_normalization` 谱归一化、
-    `is_stable` 稳定性判定、`infinite_gramian`（Lyapunov 方程，支持连续/离散）、
-    `gramian_auto` 按时域自动选择。不稳定系统抛 `ValueError` 而非返回 `nan`。
-  - **可控性度量**（`_metrics.py`）：`average_controllability`（平均可控性）、
-    `modal_controllability`（模态可控性）、`control_energy_ranking`（结点排名）。
-  - **带状态轨迹约束的最优控制**（`_optimal_control.py`）：`optimal_control`
-    用 Hamiltonian 状态-协态法求解 `J = ∫[ρ‖u‖² + ‖S(x-x_r)‖²]dt`，
-    支持连续/离散两种时间系统。
-  - 与 nctpy 数值对照：归一化 / 无限 Gramian / 平均可控性 / 模态可控性
-    误差 ≤1.1e-15；`optimal_control` 与 `get_control_inputs` 状态误差 ≤7.8e-16。
-  - 发现 nctpy 自身 bug（scipy 版本字符串比较误判，调用已移除的
-    `sp.integrate.simps`），已在文档记录，本实现不受影响。
-
-### Added
-
-- **控制框架：从「控制哪些结点」扩展到「怎么控制」**（详见 `docs/CONTROL.md`）
-  - 原先 `honet.control` 只有拓扑层（dilation 检测 / 可达性 / 最小驱动集），
-    缺少动力学、耦合与控制律。新增两层补齐：
-  - **动力学层**（移植 Ma et al., Physica A 653 (2024) 130108）：
-    `HypergraphControlSystem` 把「结点动力学 + 高阶耦合 + 外部输入」组装成
-    `Ẋ = 𝒜X + ℬU`；`hypergraph_laplacian` 构造 m-阶广义 Laplacian；
-    `kalman_rank` / `pbh_rank` / `gramian_rank` 三个可控性判据；
-    `minimum_energy_control` 给出最小能量控制律与状态轨迹。
-  - **单纯形层**（移植周进等, 中国科学: 信息科学 54(3) 2024）：
-    `generalized_laplacian` 构造 `c₁L⁽¹⁾ + c₂L⁽²⁾`；`fiedler_vector` /
-    `algebraic_connectivity` 取谱量；`simplex_delta` 计算选择指标 `Δ^s`；
-    `rank_simplices` 给出牵制优先级；`pinning_matrix` 构造牵制矩阵。
-  - 复现论文四例的 Kalman 秩（10 / 9 / 8 / 6）与最小能量驱动
-    （误差 3.9e-04 / 2.9e-05）；复现脑网络表 1 的 12 个 `Δ^s` 排名
-    （12/12 一致）与定理 3 的一阶近似（预测 0.003992 / 实测 0.003992）。
-  - 两层都只用 numpy / scipy，不需要 HAT；`import honet` 仍不引入第三方依赖。
-
-### Changed
-
-- **传播模型改为规格驱动，新增模型无需改引擎**（详见 `docs/CONTAGION.md`）
-  - 新增 `honet.contagion._model.CompartmentModel`：用声明式规格描述仓室、
-    传染态与状态转移图，替代原先散落各处的 `is_sir` 布尔分叉
-    （`_discrete.py` 9 处、`_random_models.py` 7 处）。
-  - 新增 `simulate` 统一入口；`hon_sis` / `hon_sir` 收敛为薄封装，消除了两者
-    之间 95% 的重复代码，行为与旧签名保持不变。
-  - 内置模型扩展到 `SIS` / `SIR` / `SIRS` / `SIER` / `SEIR` / `SI`；
-    通过 `register_model` 可注册任意自定义仓室模型（测试用五仓室 `SIQD` 验证）。
-  - 状态名开放：除惯例的 S/E/I/R 外，允许 D（接种）、Q（隔离）、V（疫苗）等。
-  - `is_sir_like` 改用可达性分析：SIRS 的 R 经 R→S 仍可回到易感，故判为循环型
-    而非吸收型。
-  - 新增显式随机源 `rng` 参数（借鉴 EoN 的 `fast_SIR(..., rng=...)`）：
-    可并行/嵌套运行互不干扰的模拟，且不污染全局随机状态。
-  - 数值兼容性：重构前后在 SIS/SIR 上做逐位对照，48 组（6 配置 × 4 seed ×
-    2 tmax）全部完全一致。
-- **核心层保持零第三方依赖**：分析子包通过新增的 `honet._lazy`（PEP 562 惰性导出）
-  按需加载，`import honet` 不会引入 numpy / pandas / hypernetx 等包；缺依赖时只在
-  真正访问对应功能时抛出带 `honet[extra]` 安装提示的 `ImportError`。
-- 新增 `honet._hnx` 兼容层，隔离 hypernetx 1.x 与 2.x 的接口差异（2.x 移除了
-  `H.nodes.degree`、`H.edges.members()`、`H.edges.size`、`hnx.bipartite()` 等）。
-- 旧库的驼峰命名（如 `honSIS` / `RandomDiscrete_SIS` / `extract_community_partition`
-  的 `Method` 枚举值）保留为别名，指向同一个 snake_case 实现，便于旧代码平滑迁移。
-- **性能：减少重复计算与对象转换**（详见 `docs/PERFORMANCE.md`）
-  - 新增 `honet._topology`：把 hypernetx 对象一次性抽取成拓扑快照
-    （成员 / 隶属 / 度 / 规模），多个指标共享同一份结构，不再各自遍历。
-    改用 `H.edges.incidence_dict`（近 0ms）替代逐边 `H.edges[e]`（500 条边约 3.2ms）。
-  - 新增 `honet._cache`：按「结构特征 + 内容指纹」两级校验的缓存。
-    第一级只比较 `(超边数, 结点数, 成员总数)` 三个整数，命中时不计算指纹；
-    结构一变立即失效，不会返回过期结果。按 `id()` 索引并用
-    `weakref.finalize` 清理，对象回收后条目自动释放。
-  - `clustering_coefficient` 复杂度从 O(结点数 × 超边数) 降到 O(Σ 成员数²)。
-  - `weighted_degree` 在无权超图上直接取度值，不再构造关联矩阵。
-  - `get_avg_degree_by_edge_size` 改为按超边规模分桶，不再构造稠密矩阵。
-  - `betweenness_centrality` 复用索引建图并缓存结果，新增 `samples` 参数支持采样近似。
-  - `calc_entropy` / `calc_natural_connectivity` / `calc_reducibility` 结果缓存；
-    `calc_reducibility` 的 hypernetx → hypergraphx 转换结果也被复用。
-  - `execute_attack` 的默认度量改为复用 `calc_natural_connectivity`，避免每步重复求特征值。
-  - 实测（200 结点 / 500 超边）：缓存命中后各指标提速 55×–21000×；
-    连续计算 6 个指标时共享索引带来 1.9× 整体加速。
-
-### Fixed
-
 - `.gitignore` 的 `build/` 规则改为锚定根目录的 `/build/`，避免连带忽略
   `src/honet/build/` 子包导致源码无法提交。
-
-## [dev] — `X.Y.Z.devN`（仅 TestPyPI）
-
-（暂无。下一个开发快照将在此登记。）
 
 ## [rc] — `X.Y.ZrcN`（仅 TestPyPI）
 

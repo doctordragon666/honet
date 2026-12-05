@@ -1,7 +1,7 @@
 # TODO — 下一步开发计划
 
-> 基线：`main@a232694`（P0 链路修复已合并）+ 分支 `fix/p1-trust-restore`
-> （已完成 P1 第一步「恢复可信度」），整理时间 2026-12-05。
+> 基线：`main@51344c4`（P0 链路修复、P1 第一步「恢复可信度」、Q3 别名清理均已合并并推送），
+> 整理时间 2026-12-05。
 > 本文件只记录**待办**；已完成事项见 [`CHANGELOG.md`](CHANGELOG.md)。
 
 ## 0. 现状快照
@@ -17,7 +17,7 @@
 | 类型 | 无类型检查门禁；mypy 临时跑出 30 个错误，涉及 15 个文件 | `mypy src/honet --ignore-missing-imports` |
 | CI | `ci.yml`（ruff + 测试 + llms 校验 + 文档构建）、`docs.yml`、`publish-pypi.yml` | `.github/workflows/` |
 | 开发环境 | 洁净环境 `uv sync --group dev --extra all` 可收集并跑通全部用例 | 独立虚拟环境实测 |
-| 版本 | `0.1.1`（稳定版），`Unreleased` 已积累大量变更 | `pyproject.toml`、`CHANGELOG.md` |
+| 版本 | `0.2.0.dev1`（开发版，待发 TestPyPI）；PyPI 最新稳定版仍是 `0.1.1` | `pyproject.toml`、`CHANGELOG.md` |
 
 ## 优先级定义
 
@@ -232,9 +232,10 @@ hypernetx 2.x 曾删除大量 1.x 接口（现由 `_hnx.py` 适配，该文件�
 - `CHANGELOG` 分区与版本号形态一致。
 
 **待确认**
-- 目标版本号取 `0.2.0` 还是 `0.1.2`（本次含新增公开函数，按语义化版本更接近 minor）。
 - 发布说明是否需要显式提示 `__all__` 收缩（`contagion._parse_strategy`、`plot.draw_sis_conmmunity`
   已在首版发布前移除，从未出现在 `0.1.x` 发行版中，不构成破坏性变更）。
+
+> 版本号已定为 `0.2.0` 系列，当前 `0.2.0.dev1`，下一步只剩 TestPyPI 上传冒烟。
 
 ---
 
@@ -253,6 +254,6 @@ hypernetx 2.x 曾删除大量 1.x 接口（现由 `_hnx.py` 适配，该文件�
 | Q2 | Python 3.13 下 geopandas / HAT 的 wheel 可用性 | 决定 CI 矩阵是否阻塞 | 现有 3.13 job 为 `continue-on-error`，确认可用后删除该设置 |
 | Q4 | `hnxs_global` 默认列是否改为全指标 | 属于输出形状的破坏性变更 | 下个大版本再改，当前用参数显式开启 |
 | Q5 | hypernetx 1.x 是否仍支持 | 决定 `_hnx.py` 维护成本与测试矩阵 | 若无下游使用，明确只支持 2.x |
-| Q6 | 下一版本号与发布时点 | 影响 CHANGELOG 分区与发布流程 | 建议 `0.2.0`，先 dev 后 rc |
+| Q6 | 下一版本号与发布时点 | 影响 CHANGELOG 分区与发布流程 | 已定 `0.2.0`，当前 `0.2.0.dev1`，待发 TestPyPI |
 | Q7 | 控制层是否纳入非线性结点动力学 | 超出当前线性可控性框架，工作量与数学工具都不同 | 暂不纳入，作为独立研究项评估 |
 | Q8 | `sis_phase` 偶发 AttributeError 是否为环境瞬时问题 | 是否需要改实现或加夹具 | 先复现 20 次，再决定 |
