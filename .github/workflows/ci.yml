@@ -48,6 +48,9 @@ jobs:
           uv run ruff check .
           uv run ruff format --check .
 
+      - name: AI 使用说明覆盖度（llms.txt ↔ __all__）
+        run: uv run python tools/_check_llms.py
+
       - name: 测试
         run: uv run pytest -q
 

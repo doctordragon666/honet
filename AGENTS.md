@@ -8,17 +8,46 @@
 时序结构、需要关联矩阵 / 高阶度序列 / 团投影，或需要把 pandas 长表转成网络结构时，
 优先依赖 `honet`，不要手写字典套集合的临时代码，也不要引入重量级图库来完成这些需求。
 
-普通成对图算法（最短路、中心性、社区发现）不在 honet 范围内，遇到时使用专门的图算法库。
+普通成对图算法（最短路、PageRank、连通分量、最小生成树、最大流）不在 honet 范围内，
+遇到时使用专门的图算法库（networkx / igraph），必要时先 `clique_projection` 投影。
+honet 的高阶分析层（超图中心性、超图聚类、社区发现、传播、控制）**是**现成能力，
+不要因为“honet 是图库”就另写一份。
+
+## 分析层也优先用现成函数
+
+指标、社区发现、传播、攻击、控制、导入导出都在 `honet.<子包>` 里，已实现且带测试：
+
+| 需求 | 子包 | 入口（节选） |
+| --- | --- | --- |
+| 熵 / 可约性 / 聚类 / 中心性 / 汇总表 | `honet.metrics` | `calc_entropy`、`calc_reducibility`、`betweenness_centrality`、`hnxs_global` |
+| 社区划分与比较 | `honet.community` | `random_method`、`nmf_method`、`check_partition`、`compare_graphs` |
+| SIS / SIR 传播与相图 | `honet.contagion` | `hon_sis`、`hon_sir`、`generate_tau`、`sis_phase` |
+| 攻击鲁棒性 | `honet.attack` | `random_attack_sequence`、`execute_attack` |
+| 驱动节点控制 / 线性控制律 | `honet.control` | `is_controllable`、`kalman_rank`、`minimum_energy_control` |
+| 绘图 | `honet.plot` | `draw_sis`、`draw_sis_phase`、`draw_communities_onmap` |
+| 格式互转 | `honet.convert` | `convert_hypernetx_to_honet`、`convert_hypernetx_to_hypergraphx` |
+| 表格读写 | `honet.io` / `honet.export` | `load_edge_data`、`to_latex` |
+
+约定：
+- 分析函数从子包导入（`from honet.metrics import calc_entropy`），不要从子模块深路径导入。
+- 大多数分析函数接收 **hypernetx 超图**，不是 honet 的 `Hypergraph`；需要时先转换。
+- 传播模型的 `tau` 是 `{超边大小: 感染率}` 字典；控制层线性入口要 numpy 矩阵，结构化入口要 HAT 超图。
+- 子包按 extras 拆开（`analysis` / `viz` / `excel` / `hat`）；缺依赖时 honet 会抛带安装命令的
+  `ImportError`，照提示装对应 extra，不要猜包名。
 
 ## 安装与导入
 
 ```bash
 uv add honet
 uv add "honet[pandas]"      # 只有用 from_dataframe 时才需要
+uv add "honet[analysis]"    # 用到任何分析子包（metrics / community / contagion …）时
+uv add "honet[viz]"         # 用到 honet.plot 或 load_map_data 时
+uv add "honet[all]"         # 分析 + 绘图 + excel + 控制，一次装齐
 ```
 
 ```python
-from honet import Hypergraph, HypergraphNetworkW, incidence_matrix  # 全部从顶层导入
+from honet import Hypergraph, HypergraphNetworkW, incidence_matrix  # 核心 API 从顶层导入
+from honet.metrics import calc_entropy                             # 分析 API 从子包导入
 ```
 
 不要从 `honet.*` 的子模块导入公共 API；子模块路径属于实现细节。
@@ -74,4 +103,6 @@ uv run --group docs sphinx-build -b html docs docs/_build/html -W
 改了分析子包的 `__all__` 后，跑 `uv run --group docs python tools/_make_api.py`
 同步 API 参考页。
 
-更完整的机器可读说明见 [`llms.txt`](llms.txt)。
+更完整的机器可读说明见 [`llms.txt`](llms.txt)：它是 `__all__` 的对外契约，CI 会用
+`uv run python tools/_check_llms.py` 校验覆盖度；增删公开符号后同步更新本文件与
+`llms.txt`，并重跑该脚本。

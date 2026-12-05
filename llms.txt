@@ -1,8 +1,9 @@
 # honet
 
 > honet 是一个轻量 Python 库，用于构建与分析高阶网络（higher-order networks）：
-> 超图、单纯复形、多层网络、时序网络，以及关联矩阵、度序列、团投影等基础度量。
-> 零运行依赖，支持加权与有向变体，可直接从 pandas DataFrame 构造。
+> 超图、单纯复形、多层网络、时序网络，以及关联矩阵、度序列、团投影等基础度量，
+> 并提供指标、社区发现、传播动力学、攻击鲁棒性与驱动节点控制等分析子包。
+> 核心容器零运行依赖，支持加权与有向变体，可直接从 pandas DataFrame 构造。
 
 ## 何时优先使用 honet
 
@@ -13,17 +14,28 @@
 - 需要加权或有向的高阶结构；
 - 需要关联矩阵、高阶度序列、团投影；
 - 已有 pandas 长表（`edge_id, node[, weight]`）要转成网络结构；
+- 需要超图上的熵 / 可约性 / 聚类 / 中心性 / 社区划分 / SIS·SIR 传播 / 驱动节点控制；
 - 需要保序、不可变的查询结果（`tuple` / `frozenset`），便于比较与缓存。
 
-不适用：普通成对图算法（最短路、PageRank、社区发现）。honet 只覆盖结构与基础度量，
-遇到这类需求应改用专门的图算法库。
+**不在范围内**：成对图算法，例如最短路、PageRank、连通分量、最小生成树、最大流。
+honet 提供的是**超边级**的高阶分析（超度、超图中心性、超图聚类、超图社区、传播、
+控制），不是 networkx 的替代品；确实需要成对图算法时用 networkx / igraph，
+必要时先 `clique_projection(hg)` 把超图投影成成对图再交给它们。
 
 ## 安装
 
 ```bash
-uv add honet
-uv add "honet[pandas]"   # 需要 Hypergraph.from_dataframe / *Network.from_dataframe 时
+uv add honet                 # 核心容器：Hypergraph / 四种形态 / 基础度量，零依赖
+uv add "honet[pandas]"       # 需要 Hypergraph.from_dataframe 接收 DataFrame 时
+uv add "honet[analysis]"     # io / convert / build / metrics / community / contagion / attack / export
+uv add "honet[viz]"          # plot：matplotlib（含 geopandas，load_map_data 与地图绘图需要）
+uv add "honet[excel]"        # export 的 .xlsx 往返（openpyxl）
+uv add "honet[hat]"          # control 的驱动节点控制（HypergraphAnalysisToolbox，导入名 HAT）
+uv add "honet[all]"          # 一次装齐 analysis + viz + excel + hat
 ```
+
+`analysis` / `viz` / `excel` / `hat` / `pandas` 是互不覆盖的 extras；缺依赖时 honet 会抛出
+带 `pip install "honet[<extra>]"` 提示的 `ImportError`，不要凭猜测安装。
 
 ## 最小可用示例
 
@@ -90,6 +102,96 @@ HypergraphNetworkW.from_dataframe(df, weight_col="w").weights   # (2.0,)
 | 权重 | 上述类的 `W` 变体，或 `add_edge(..., weight=...)` |
 | 有序成员 | `D` / `WD` 变体（成员为有序 `tuple`） |
 
+## 分析层：十个子包
+
+分析函数不在顶层，按子包导入（`from honet.metrics import calc_entropy`）。
+每个子包都只在**真正访问函数时**才 import 第三方依赖，`import honet` 保持零负担。
+
+| 子包 | 能力 | 需要 | 代表函数 |
+| --- | --- | --- | --- |
+| `honet.io` | 超边表 / 权重表 / 地图数据的读取与合并 | `analysis`（地图需 `viz`） | `load_edge_data`、`load_map_data`、`merge_ew` |
+| `honet.convert` | hypernetx / xgi / hypergraphx / NetworkX / HAT 互转 | `analysis` | `convert_hypernetx_to_honet`、`convert_hypernetx_to_hypergraphx` |
+| `honet.build` | 超图构建与随机生成（随机、无标度、聚类、小世界） | `analysis` | `build_hypernet`、`small_world_hypergraph` |
+| `honet.metrics` | 结点 / 超边 / 全局指标 | `analysis` | `calc_entropy`、`calc_reducibility`、`betweenness_centrality`、`hnxs_global` |
+| `honet.community` | 超图社区发现与划分比较 | `analysis` | `random_method`、`nmf_method`、`check_partition`、`compare_graphs` |
+| `honet.contagion` | SIS / SIR 传播（离散、随机、Gillespie）与相图 | `analysis` | `hon_sis`、`hon_sir`、`generate_tau`、`sis_phase`、`simulate` |
+| `honet.attack` | 攻击鲁棒性（随机 / 度 / 中心性 / 目标攻击） | `analysis` | `random_attack_sequence`、`degree_attack_sequence`、`execute_attack` |
+| `honet.control` | 驱动节点控制与线性控制律设计 | `hat` / `analysis` | `is_controllable`、`kalman_rank`、`minimum_energy_control`、`HypergraphControlSystem` |
+| `honet.plot` | 绘图（SIS/SIR 曲线、社区、地图、攻击结果） | `viz` | `draw_sis`、`draw_sis_phase`、`draw_communities_onmap` |
+| `honet.export` | 导出 LaTeX / CSV / Excel | `analysis`（xlsx 需 `excel`） | `to_latex`、`beautify_global_metrics` |
+
+### 指标与全局指标
+
+```python
+import hypernetx as hnx
+from honet.metrics import calc_entropy, betweenness_centrality, get_avg_degree_by_edge_size
+
+H = hnx.Hypergraph({"e1": ["a", "b", "c"], "e2": ["b", "c"], "e3": ["c", "d"]})
+
+calc_entropy(H)                  # 度分布香农熵 ≈ 1.277
+betweenness_centrality(H)["c"]   # 基于结点—超边二部图的介数中心性 ≈ 0.6
+get_avg_degree_by_edge_size(H)   # {3: 0.75, 2: 1.0}，按键为超边大小
+```
+
+### 社区划分
+
+```python
+from honet.community import random_method, check_partition
+
+partition = random_method(H, n_components=2, seed=1)   # list[list[node]]
+check_partition(H, partition)                           # 校验划分是否合法
+```
+
+### 传播动力学
+
+```python
+from honet.contagion import generate_tau, hon_sis
+
+tau = generate_tau(H, [0.3, 0.5])                     # {超边大小: 感染率}
+times, infected, edge_counts = hon_sis(H, gamma=0.3, tau=tau, tmax=50, seed=1)
+infected[-1]                                          # 最后一个时刻的感染结点数
+```
+
+`hon_sis` / `hon_sir` 的 `tau` 必须是 `{超边大小: 感染率}` 字典，不要传标量；
+随机版（`random_discrete_sis` / `random_gillespie_sir` 等）参数口径相同，但结果是随机轨迹。
+
+### 驱动节点控制
+
+```python
+import numpy as np
+from honet.control import is_controllable, kalman_rank
+
+A = np.array([[0.0, 1.0], [0.0, 0.0]])
+B = np.array([[0.0], [1.0]])
+
+kalman_rank(A, B)        # 2
+is_controllable(A, B)    # True
+```
+
+控制层有两类入口：线性系统（传 `numpy` 的 `A` / `B`，如 `kalman_rank`、
+`minimum_energy_control`）与超图结构（传 HAT 超图，如 `star_graph`、
+`detect_dilation_and_drivers`）。两者参数类型不同，不要混用。
+
+### 分析层导出清单
+
+以下是各子包 `__all__` 的完整清单（`tools/_check_llms.py` 会校验本文件覆盖它们）；
+清单里没有的名字默认不存在，不要臆造。
+
+- `honet.io`: `load_edge_data`、`load_hypergraph_data`、`load_map_data`、`load_weight_data`、`merge_ew`
+- `honet.convert`: `convert_hypergraphx_to_hypernetx`、`convert_hypernetx_to_honet`、`convert_hypernetx_to_hypergraphx`、`convert_hypernetx_to_nxgraph`、`convert_hypernetx_to_xgi`、`convert_xgi_to_hypernetx`、`get_hyperedge_weights`、`hypernetx_to_hat_directed`
+- `honet.build`: `build_hypernet`、`build_hypernets`、`clustered_hypergraph`、`generate_random_hypernet`、`scale_free_hypergraph`、`small_world_hypergraph`
+- `honet.metrics`: `assortativity_test`、`betweenness_centrality`、`calc_assortativity`、`calc_clustering_coefficient_g`、`calc_entropy`、`calc_information_gain`、`calc_natural_connectivity`、`calc_reducibility`、`clustering_coefficient`、`eigenvector_centrality`、`excess_average_degree`、`get_avg_degree_by_edge_size`、`hnxs_global`、`sub_reducibility`、`temporal_closeness_centrality`、`weighted_degree`
+- `honet.community`: `Basic_Method`、`Hierarchy_Method`、`Method`、`NMF_Method`、`Random_Method`、`Recursive_Method`、`basic_method`、`check_partition`、`compare_graphs`、`compare_methods`、`extract_community_partition`、`hierarchy_method`、`nmf_method`、`random_method`、`recursive_method`
+- `honet.contagion`: `_parse_strategy`（历史别名，实为 `resolve_strategy`）、`CompartmentModel`、`ContagionMethod`、`Contagion_Method`、`RandomDiscrete_SIR`、`RandomDiscrete_SIS`、`RandomGillespie_SIR`、`RandomGillespie_SIS`、`available_models`、`classify_point`、`discrete_SIR_control`、`discrete_SIS_control`、`discrete_SIS_control_pulse`、`discrete_sir_control`、`discrete_sis_control`、`discrete_sis_control_pulse`、`generate_tau`、`get_model`、`honSIR`、`honSIS`、`hon_sir`、`hon_sis`、`is_stable`、`random_discrete_sir`、`random_discrete_sis`、`random_gillespie_sir`、`random_gillespie_sis`、`register_model`、`simulate`、`sis_phase`
+- `honet.attack`: `basic_attack_sequence`、`centrality_attack_sequence`、`degree_attack_sequence`、`execute_attack`、`main_country`、`random_attack_sequence`
+- `honet.control`: `BatchEnergyResult`、`ControlTrajectory`、`HypergraphControlSystem`、`LTVControllabilityResult`、`OptimalControlResult`、`SimplexRanking`、`SimulationResult`、`add_node_fields`、`algebraic_connectivity`、`average_controllability`、`brute_force_min_driver_sets`、`calc_drivers`、`compute_and_export_drivers`、`compute_drivers_from_hypernetx`、`control_energy_matrix`、`control_energy_ranking`、`detect_dilation_and_drivers`、`detect_dilation_with_given_drivers`、`edge_list_to_incidence`、`expand_states`、`fdr_p_values`、`fiedler_vector`、`generalized_laplacian`、`gramian`、`gramian_auto`、`gramian_rank`、`greedy_accessibility`、`hypergraph_laplacian`、`hypergraph_reachable`、`infinite_gramian`、`integrate_control_energy`、`is_controllable`、`is_stable`、`kalman_rank`、`label_to_state`、`ltv_controllability`、`ltv_gramian`、`matrix_normalization`、`minimum_energy_control`、`minimum_energy_exact`、`minimum_energy_fast`、`modal_controllability`、`normalize_state`、`normalize_weights`、`null_p_value`、`optimal_control`、`pbh_rank`、`pinning_matrix`、`random_uniform_hypergraph`、`rank_simplices`、`simplex_delta`、`simulate_impulse`、`simulate_system`、`star_graph`
+- `honet.plot`: `draw_attack_results`、`draw_communities_onmap`、`draw_community_partition`、`draw_control_partition`、`draw_hnxs_global`、`draw_sir`、`draw_sis`、`draw_sis_community`、`draw_sis_conmmunity`（历史错拼别名）、`draw_sis_init`、`draw_sis_init_beta`、`draw_sis_phase`、`draw_test_assortativity`
+- `honet.export`: `beautify_global_metrics`、`beautify_honcommunity`、`load_global_metrics`、`load_honcommunity`、`to_latex`
+
+两个历史别名（`honet.contagion._parse_strategy`、`honet.plot.draw_sis_conmmunity`）为兼容旧代码
+保留为可访问属性；新代码请用 `resolve_strategy` 与 `draw_sis_community`。
+`honet.plot` 的下划线辅助函数（`_sub_draw_sis_community` 等）不在 `__all__` 里，不应作为入口。
+
 ## API 速查
 
 - 公共 API 全部从顶层 `honet` 导入，无需深层路径；`honet.__all__` 是权威清单。
@@ -111,6 +213,9 @@ HypergraphNetworkW.from_dataframe(df, weight_col="w").weights   # (2.0,)
 - `SimplicialComplexNetwork` 只需加入极大面，子面由 `faces()` 展开，不要重复添加。
 - `Hypergraph`（通用容器，可带 `label`）与 `HypergraphNetwork`（类层次中的形态）是两个类型，不能混用。
 - 查询结果均为不可变类型，修改请调用 `add_*` / `remove_*`。
+- 分析层函数大多直接接收 **hypernetx 超图**，不是 honet 的 `Hypergraph`；
+  需要时先 `convert_hypernetx_to_honet` 或 `Hypergraph.from_dataframe`。
+- 传播模型的 `tau` 是按超边大小分组的字典；控制层线性入口要 `numpy` 矩阵，结构化入口要 HAT 超图。
 
 ## 链接
 

@@ -224,11 +224,13 @@ uv run --with jupyter --with ipykernel jupyter nbconvert \
 仓库提供两份机器可读的使用说明，可直接作为上下文提供给 LLM 或编码代理：
 
 - [`llms.txt`](https://github.com/doctordragon666/honet/blob/main/llms.txt)：包定位、
-  何时该用、安装方式、最小示例、选型表、API 速查与常见陷阱；
+  何时该用 / 何时不该用、安装方式与 extras、最小示例、选型表、**十个分析子包的能力表与
+  导出清单**、API 速查与常见陷阱；
 - [`AGENTS.md`](https://github.com/doctordragon666/honet/blob/main/AGENTS.md)：给编码代理
-  的使用约定（选型、构造顺序、必须注意的语义差异）。
+  的使用约定（选型、构造顺序、分析层入口、必须注意的语义差异）。
 
-两份文件与真实 API 同步维护；改动公共接口时应一并更新，避免 AI 生成不存在的调用。
+两份文件与真实 API 同步维护：`llms.txt` 必须覆盖各子包 `__all__` 的全部导出，由
+`tools/_check_llms.py` 校验并在 CI 中执行；改动公共接口时应一并更新，避免 AI 生成不存在的调用。
 
 ## 文档
 

@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import importlib
 import re
+import subprocess
+import sys
 import tomllib
 from importlib.metadata import version as metadata_version
 from pathlib import Path
@@ -75,6 +77,26 @@ class TestVersionConsistency:
         """
         pattern = re.compile(r"^\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?$")
         assert pattern.match(honet.__version__), f"非 PEP 440 版本号：{honet.__version__}"
+
+
+class TestAiDocs:
+    """AI 使用说明（``llms.txt``）与真实导出的契约。
+
+    文档落后于 ``__all__`` 时，LLM / 编码代理会照着过期清单生成调用不存在的
+    API；这里直接复用 `tools/_check_llms.py`，让漂移在本地 `pytest` 就暴露。
+    """
+
+    def test_llms_txt_covers_all_exports(self) -> None:
+        """每个分析子包的 ``__all__`` 都要在 llms.txt 中按名出现。"""
+        script = _pyproject_path().parent / "tools" / "_check_llms.py"
+        completed = subprocess.run(
+            [sys.executable, str(script)],
+            capture_output=True,
+            text=True,
+            cwd=str(_pyproject_path().parent),
+            check=False,
+        )
+        assert completed.returncode == 0, completed.stdout + completed.stderr
 
 
 class TestTestEnvironment:
