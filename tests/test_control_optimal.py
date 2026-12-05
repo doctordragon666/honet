@@ -366,3 +366,111 @@ class TestOptimalControl:
         A, B = self._system()
         result = optimal_control(A, B, [1.0, 1.0], [0.0, 0.0], 2.0)
         assert result.converged is True
+
+
+class TestOptimalControlLTV:
+    """时变系数 ``A(t)`` / ``B(t)`` 的最优控制（反向积分状态转移矩阵）。"""
+
+    @staticmethod
+    def _constant_system() -> tuple:
+        A = np.diag([-1.0, -2.0])
+        return A, np.eye(2)
+
+    def test_constant_callables_match_constant_path(self):
+        """传「常数函数」必须与常系数路径结果一致（数值容差内）。
+
+        时变路径用逐步 ``expm`` 组合代替一次 ``expm(M·T)``，两者在常数情形
+        数学上等价，差异只应来自浮点累积。
+        """
+        A, B = self._constant_system()
+        x0, xf = [1.0, -0.5], [0.0, 0.0]
+
+        constant = optimal_control(A, B, x0, xf, 2.0, rho=1.0, dt=1e-3)
+        varying = optimal_control(lambda t: A, lambda t: B, x0, xf, 2.0, rho=1.0, dt=1e-3)
+
+        assert np.allclose(varying.states, constant.states, atol=1e-10)
+        assert np.allclose(varying.inputs, constant.inputs, atol=1e-9)
+        assert varying.energy == pytest.approx(constant.energy, rel=1e-9)
+
+    def test_time_varying_reaches_target(self):
+        """系数随时间漂移时仍能精确到达终端状态。"""
+        A = lambda t: np.array([[-1.0, 0.2 * t], [0.0, -2.0 - 0.5 * t]])  # noqa: E731
+        B = np.eye(2)
+
+        result = optimal_control(A, B, [1.0, 0.5], [0.0, 0.0], 2.0, rho=1.0, dt=1e-3)
+
+        assert result.final_error < 1e-8
+        assert result.boundary_error < 1e-8
+        assert np.allclose(result.states[0], [1.0, 0.5])
+
+    def test_time_varying_converges_with_dt(self):
+        """冻结系数为局部 O(Δt²)、全局 O(Δt)：步长减半，相邻两解之差约减半。"""
+        A = lambda t: np.array([[-1.0, 2.0 * t], [0.0, -0.5]])  # noqa: E731
+        B = np.eye(2)
+        x0, xf = [1.0, 1.0], [0.0, 0.0]
+
+        # 逐级加密网格，比较「细网格的偶数点」与「上一级网格」在同一时刻的差
+        differences = []
+        coarse = None
+        for dt in (4e-2, 2e-2, 1e-2, 5e-3):
+            fine = optimal_control(A, B, x0, xf, 2.0, rho=1.0, dt=dt)
+            assert fine.final_error < 1e-10, "终端条件必须精确满足"
+            if coarse is not None:
+                n = min(len(fine.states[::2]), len(coarse.states))
+                differences.append(float(np.max(np.abs(fine.states[::2][:n] - coarse.states[:n]))))
+            coarse = fine
+
+        assert differences == sorted(differences, reverse=True), differences
+        # 一阶收敛：每级比值应接近 2（放宽到 [1.6, 2.4]，避免平台浮点波动）
+        ratios = [differences[i] / differences[i + 1] for i in range(len(differences) - 1)]
+        assert all(1.6 < ratio < 2.4 for ratio in ratios), ratios
+
+    def test_time_varying_input_channels(self):
+        """B 随时间切换通道时仍可控，且输入在切换前后作用于不同通道。"""
+        A = np.diag([-1.0, -1.0])
+        # 前半段只驱动第 1 个通道，后半段只驱动第 2 个通道
+        B = lambda t: (  # noqa: E731
+            np.array([[1.0, 0.0], [0.0, 0.0]]) if t < 1.0 else np.array([[0.0, 0.0], [0.0, 1.0]])
+        )
+
+        result = optimal_control(A, B, [1.0, 1.0], [0.0, 0.0], 2.0, rho=1.0, dt=1e-2)
+
+        assert result.final_error < 1e-6
+        # 前半段第 2 个通道关闭，输入应几乎为 0
+        early = result.inputs[result.times < 1.0][:, 1]
+        assert np.max(np.abs(early)) < 1e-6
+        # 后半段第 1 个通道关闭
+        late = result.inputs[result.times >= 1.0][:, 0]
+        assert np.max(np.abs(late)) < 1e-6
+
+    def test_shape_change_midway_raises(self):
+        """时变 B 中途改变形状时给出含时刻与期望形状的错误。"""
+        A = np.diag([-1.0, -2.0])
+        B = lambda t: np.eye(2) if t < 1.0 else np.eye(3)  # noqa: E731
+
+        with pytest.raises(ValueError, match="形状应为"):
+            optimal_control(A, B, [1.0, 1.0], [0.0, 0.0], 2.0, rho=1.0, dt=1e-2)
+
+    def test_time_varying_rejected_for_discrete(self):
+        """离散时间路径要求常数矩阵，传函数时明确报错。"""
+        with pytest.raises(ValueError, match="只支持连续时间"):
+            optimal_control(
+                lambda t: np.diag([0.5, 0.3]),
+                np.eye(2),
+                [1.0, 1.0],
+                [0.0, 0.0],
+                4,
+                system="discrete",
+            )
+
+    def test_too_coarse_grid_raises(self):
+        """T / dt 少于 2 个区间时不能积分，明确拒绝而不是给出无意义的轨迹。"""
+        with pytest.raises(ValueError, match="至少要有 2 个区间"):
+            optimal_control(
+                lambda t: np.diag([-1.0, -2.0]),
+                np.eye(2),
+                [1.0, 1.0],
+                [0.0, 0.0],
+                1.0,
+                dt=1.0,
+            )

@@ -18,6 +18,11 @@
 其中 ``λ`` 是协态向量。由于 ``x(0)`` 与 ``x(T)`` 都已知（两端边值问题），
 先解出 ``λ(0)``，再正向积分整条轨迹。
 
+``A`` / ``B`` 可以是时间函数：此时 ``M`` 与常数项 ``c`` 都随时间变化，
+解析解不再存在，改用**反向时间积分**求状态转移矩阵（冻结系数口径，与
+:func:`honet.control.simulate_system` 一致）：先累积 ``Φ(T, t0)`` 与常数项
+的贡献，再解出 ``λ(0)``，最后正向积分状态-协态系统。
+
 参考: nctpy ``energies.get_control_inputs``；理论出处见
 Gu et al., *Nature Communications* 6:8414, 2015。
 """
@@ -72,8 +77,10 @@ def optimal_control(
     """求解带状态轨迹约束的最优控制问题。
 
     参数:
-        A: 系统矩阵，形状 ``(N, N)``。
+        A: 系统矩阵，形状 ``(N, N)``；或 ``Callable[[float], ndarray]``
+            （时变系统，每步用当前时刻求值）。
         B: 控制输入矩阵，形状 ``(N, N)``；对角元标记哪些结点受控及权重。
+            同样可以是 ``Callable[[float], ndarray]``。
         x0: 初始状态，形状 ``(N,)``。
         xf: 目标状态，形状 ``(N,)``。
         T: 时间上界（正数）。
@@ -88,7 +95,9 @@ def optimal_control(
         :class:`OptimalControlResult`。
 
     抛出:
-        ValueError: 参数非法（``rho <= 0``、维度不匹配、``system`` 取值非法）。
+        ValueError: 参数非法（``rho <= 0``、维度不匹配、``system`` 取值非法、
+            时变 ``A`` / ``B`` 的形状中途变化、``E12`` 奇异即系统不可控）。
+        TypeError: 时变 ``A`` / ``B`` 的取值无法转成数值矩阵。
 
     示例:
         >>> import numpy as np
@@ -103,14 +112,25 @@ def optimal_control(
         :func:`honet.control.minimum_energy_control` 一致（能量意义下最优）。
     """
     np = require("numpy")
-    A = np.atleast_2d(np.asarray(A, dtype=float))
-    B = np.atleast_2d(np.asarray(B, dtype=float))
-    total = A.shape[0]
-    if A.shape[0] != A.shape[1]:
-        msg = f"A 必须是方阵，实际是 {A.shape}"
+    from honet.control._timevarying import is_time_varying
+
+    a_varying = is_time_varying(A)
+    b_varying = is_time_varying(B)
+    # 时变路径自己按时刻求值，原样保留可调用对象；形状用 t=0 处的取值校验
+    raw_a = np.atleast_2d(np.asarray(A(0.0) if a_varying else A, dtype=float))
+    raw_b = np.atleast_2d(np.asarray(B(0.0) if b_varying else B, dtype=float))
+    total = raw_a.shape[0]
+    if a_varying or b_varying:
+        if system != "continuous":
+            msg = "时变 A / B 只支持连续时间（system='continuous'）；离散时间路径要求常数矩阵"
+            raise ValueError(msg)
+    else:
+        A, B = raw_a, raw_b
+    if raw_a.shape[0] != raw_a.shape[1]:
+        msg = f"A 必须是方阵，实际是 {raw_a.shape}"
         raise ValueError(msg)
-    if B.shape[0] != total:
-        msg = f"B 的行数必须等于 A 的阶数：A {A.shape}, B {B.shape}"
+    if raw_b.shape[0] != total:
+        msg = f"B 的行数必须等于 A 的阶数：A {raw_a.shape}, B {raw_b.shape}"
         raise ValueError(msg)
     if rho <= 0:
         msg = f"rho 必须为正，实际是 {rho}"
@@ -125,6 +145,8 @@ def optimal_control(
     reference = _resolve_reference(xr, start, target, total)
 
     if system == "continuous":
+        if a_varying or b_varying:
+            return _solve_continuous_ltv(A, B, start, target, T, rho, constraint, reference, dt)
         return _solve_continuous(A, B, start, target, T, rho, constraint, reference, dt)
     return _solve_discrete(A, B, start, target, T, rho, constraint, reference)
 
@@ -219,6 +241,112 @@ def _solve_continuous(
     energy = float(np.trapezoid(np.sum(inputs**2, axis=1), times))
     final_error = float(np.linalg.norm(states[-1] - xf))
     boundary_error = float(np.linalg.norm(E12 @ lam0 - right))
+
+    return OptimalControlResult(
+        times=times,
+        states=states,
+        inputs=inputs,
+        energy=energy,
+        final_error=final_error,
+        boundary_error=boundary_error,
+    )
+
+
+def _solve_continuous_ltv(
+    A: Any,
+    B: Any,
+    x0: Any,
+    xf: Any,
+    T: float,
+    rho: float,
+    S: Any,
+    xr: Any,
+    dt: float,
+) -> OptimalControlResult:
+    """连续时间、时变系数：用冻结系数积分状态转移矩阵，再解边值问题。
+
+    与常系数版本的差别只在「怎么得到 ``z(T) = Φ z(0) + d``」：
+    常系数时一次 ``expm(M*T)`` 就够；时变时把增广系统按时间网格逐步推进，
+
+    .. math::
+
+        \\Phi_{k+1} = e^{\\tilde M(t_k) \\Delta t} \\Phi_k
+
+    其中 ``\\tilde M(t)`` 是把常数项 ``c(t)`` 放进最后一列的增广矩阵。
+    这与 :func:`honet.control.simulate_system` 的冻结系数口径一致：每段用该段
+    起点时刻的 ``A(t_k)`` / ``B(t_k)``。单步截断误差 ``O(Δt²)``，全局
+    ``O(Δt)``——实测步长减半时轨迹差约减半（有收敛阶测试固定）。
+
+    参数与返回值同 :func:`optimal_control`。
+    """
+    np = require("numpy")
+    expm = require("scipy.linalg", attr="expm")
+    from honet.control._timevarying import resolve_matrix
+
+    np = require("numpy")
+    # A / B 可能一个是常数、一个是时间函数，统一按「t=0 处的取值」定形状
+    first_a = np.atleast_2d(np.asarray(A(0.0) if callable(A) else A, dtype=float))
+    first_b = np.atleast_2d(np.asarray(B(0.0) if callable(B) else B, dtype=float))
+    total = int(first_a.shape[0])
+    columns = int(first_b.shape[1])
+    steps = int(round(T / dt)) + 1
+    if steps < 3:
+        msg = f"T / dt 至少要有 2 个区间，当前 T={T}, dt={dt}"
+        raise ValueError(msg)
+
+    times = np.linspace(0.0, T, steps)
+    step = float(times[1] - times[0])
+
+    def augmented(time: float) -> Any:
+        """构造该时刻的增广矩阵 ``[[M, c], [0, 0]]``（已乘步长）。"""
+        a_now = resolve_matrix(A, time, rows=total, cols=total, name="A")
+        b_now = resolve_matrix(B, time, rows=total, cols=columns, name="B")
+        block = np.zeros((2 * total + 1, 2 * total + 1))
+        block[:total, :total] = a_now
+        block[:total, total : 2 * total] = -(b_now @ b_now.T) / (2.0 * rho)
+        block[total : 2 * total, :total] = -2.0 * S
+        block[total : 2 * total, total : 2 * total] = -a_now.T
+        block[total : 2 * total, 2 * total] = 2.0 * S @ xr
+        return block * step
+
+    # 累积增广系统的转移矩阵：把 [z(0); 1] 映射到 [z(T); 1]
+    phi = np.eye(2 * total + 1)
+    for index in range(steps - 1):
+        phi = expm(augmented(times[index])) @ phi
+
+    idx = np.arange(total)
+    phi11 = phi[np.ix_(idx, idx)]
+    phi12 = phi[np.ix_(idx, idx + total)]
+    offset = phi[:total, 2 * total]
+
+    right = xf - phi11 @ x0 - offset
+    try:
+        lam0 = np.linalg.solve(phi12, right)
+    except np.linalg.LinAlgError as exc:
+        msg = (
+            "无法解出初始协态：状态转移矩阵的 λ 块奇异，说明该系统在 [0, T] 内"
+            "不可控，或 dt 过大/时间网格过粗；请增大 T、减小 dt 或检查 B 是否"
+            "覆盖可控子空间"
+        )
+        raise ValueError(msg) from exc
+
+    # 正向积分状态-协态系统，并按时刻取 B(t) 计算输入
+    states = np.zeros((steps, total))
+    inputs = np.zeros((steps, columns))
+    z = np.concatenate([x0, lam0])
+    states[0] = z[:total]
+    b0 = resolve_matrix(B, times[0], rows=total, cols=columns, name="B")
+    inputs[0] = -(b0.T @ z[total:]) / (2.0 * rho)
+    for index in range(steps - 1):
+        stepper = expm(augmented(times[index]))
+        z = stepper[: 2 * total, : 2 * total] @ z + stepper[: 2 * total, 2 * total]
+        states[index + 1] = z[:total]
+        b_now = resolve_matrix(B, times[index + 1], rows=total, cols=columns, name="B")
+        inputs[index + 1] = -(b_now.T @ z[total:]) / (2.0 * rho)
+
+    energy = float(np.trapezoid(np.sum(inputs**2, axis=1), times))
+    final_error = float(np.linalg.norm(states[-1] - xf))
+    boundary_error = float(np.linalg.norm(phi12 @ lam0 - right))
 
     return OptimalControlResult(
         times=times,
