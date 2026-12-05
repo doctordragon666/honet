@@ -32,18 +32,26 @@
 
 ## 二、[P2] 后续优化
 
-### P2-7 版本晋级与发布（仅剩上传冒烟，**阻塞**）
+### P2-7 版本晋级与发布（rc1 已就绪，上传冒烟**阻塞**）
 
-**已完成**：`Unreleased` 已按通道规则归档到 `0.2.0.dev1`，版本号已晋级（`9ff0583`）。
+**已完成**：`0.2.0.dev1` 按通道规则晋级为 `0.2.0rc1`（`990367b`，已推送并打标签
+`v0.2.0rc1`）；CHANGELOG 的 dev 区并入 rc 区并清空；产物 `twine check` 双 PASSED。
 
-**剩余步骤（阻塞）**
-1. 发 TestPyPI 安装冒烟：`pip install -i https://test.pypi.org/simple/ honet==0.2.0.dev1`
-   → 验证 `import honet`、四种网络形态与分析子包入口可用。
-2. 功能冻结后转 `0.2.0rc1`，只修 bug；验证无问题后定 `0.2.0`，由定时工作流发正式 PyPI。
+**剩余步骤（阻塞在上传凭据）**
+1. 上传候选版到 TestPyPI：`uvx twine upload --repository testpypi dist/*`
+   （本地产物：`dist/honet-0.2.0rc1-py3-none-any.whl`、`dist/honet-0.2.0rc1.tar.gz`）。
+2. 安装冒烟：`pip install -i https://test.pypi.org/simple/ honet==0.2.0rc1`，
+   验证 `import honet`、四种网络形态与分析子包入口可用。
+3. 冒烟通过后定 `0.2.0`：`uv version 0.2.0`，CHANGELOG 内容搬进 stable 区，
+   由定时工作流（或手动 dispatch）发正式 PyPI。
 
 **阻塞原因**
-上传 TestPyPI 需要维护者的账号凭据或 trusted publisher 配置，仓库内无法自动化；
-`publish-pypi.yml` 已就绪，缺的是发布权限。
+上传 TestPyPI / PyPI 需要维护者的账号凭据或 trusted publisher 配置，仓库内无法自动化；
+工作流与产物都已就绪，缺的是发布权限。
+
+**待确认**
+- `docs/development/publishing.md` 写 rc 对应分支 `release/0.2` + 标签 `v0.2.0rc1`；
+  本次 rc 直接从 `main` 打出并在 `main` 上打标签，是否补建 `release/0.2` 分支需维护者确认。
 
 **验收标准**
 - TestPyPI 安装后 `import honet` 与各入口均可用。
