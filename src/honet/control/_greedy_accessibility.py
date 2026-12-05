@@ -49,9 +49,9 @@ def greedy_accessibility(HG_local: Any, initial_drivers: Any = None) -> set[Any]
 
     remaining = all_sys_nodes - (accessible & all_sys_nodes)
     while remaining:
-        best_node = None
+        best_node: Any = None
         best_size = len(remaining)
-        best_new_accessible = None
+        best_new_accessible: set[Any] | None = None
 
         # 优先从「只差自己就能点亮一条边」的结点里挑候选，没有则退回全部剩余结点
         candidate_pool = set()
@@ -85,7 +85,8 @@ def greedy_accessibility(HG_local: Any, initial_drivers: Any = None) -> set[Any]
                 best_size = new_remaining_size
                 best_new_accessible = new_accessible
 
-        if best_node is None:  # pragma: no cover - 剩余结点总能让自己变得可达
+        if best_node is None or best_new_accessible is None:  # pragma: no cover
+            # 剩余结点总能让自己变得可达，这里只作防御
             # 旧实现此处会 current_drivers.add(None) 并陷入死循环，这里改为退出
             break
 

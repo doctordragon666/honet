@@ -1,0 +1,44 @@
+# 依赖与 Actions 的自动升级（P2-6）。
+#
+# 原则：
+# * 只提 PR，不自动合并——每个 PR 都会跑 ci.yml 的完整矩阵（含最低依赖路径）；
+# * Actions 每周一次，Python 依赖每周一次但分开发布，避免一个 PR 里混两类改动；
+# * hypernetx 的升级要人工复核：它的 2.x 小版本曾改过 dist_stats 等内部接口。
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "03:00"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "03:30"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    # 项目当前只承诺 Python 3.12+，运行时依赖的下限由 pyproject.toml 明确写出
+    groups:
+      analysis-stack:
+        patterns: ["hypernetx", "networkx", "numpy", "pandas", "scipy", "scikit-learn"]
+      conversion-stack:
+        patterns: ["xgi", "hypergraphx"]
+      viz-stack:
+        patterns: ["matplotlib", "geopandas"]
+    ignore:
+      # 大版本升级单独评估（hypernetx 2.x → 3.x 会动内部接口）
+      - dependency-name: "hypernetx"
+        update-types: ["version-update:semver-major"]

@@ -47,11 +47,12 @@ def convert_hypernetx_to_xgi(hnx_g: Any) -> tuple[Any, dict[int, Any]]:
     # 3. 每条超边转成 (结点下标..., 权重)，权重放在元组末尾。
     #    成员表取自共享拓扑索引，避免逐边访问 H.edges[e]（每次都会重建列表）
     members = topology(hnx_g).members
-    xgi_edges: list[tuple[int, ...]] = []
+    # 每条边是「结点下标... + 权重」，末尾元素是 float，故用 Any
+    xgi_edges: list[tuple[Any, ...]] = []
     for edge, edge_nodes in members.items():
-        edge_indices = [node_to_idx[node] for node in edge_nodes]
-        edge_indices.append(edge_weights.get(edge, 1.0))
-        xgi_edges.append(tuple(edge_indices))
+        edge_entries: list[Any] = [node_to_idx[node] for node in edge_nodes]
+        edge_entries.append(edge_weights.get(edge, 1.0))
+        xgi_edges.append(tuple(edge_entries))
 
     # 4. 逐条带权重加入 XGI 超图
     H_xgi = xgi.Hypergraph()

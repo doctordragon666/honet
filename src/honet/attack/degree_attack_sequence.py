@@ -44,6 +44,8 @@ def degree_attack_sequence(hg: Any, target: str = "node") -> list[Any]:
         >>> degree_attack_sequence(H)[0]
         'c'
     """
+    # 不同策略的分值类型不同（度是 int，聚类系数与余平均度是 float）
+    scores: dict[Any, int] | dict[Any, float]
     if target == "node":
         scores = node_degrees(hg)
     elif target == "edge":

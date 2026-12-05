@@ -19,6 +19,22 @@
 性能说明：``edge_members`` / ``node_degrees`` / ``edge_sizes`` 都优先复用
 :mod:`honet._topology` 的一次性索引。索引本身带结构指纹缓存，因此同一超图上
 的多次调用不会重复遍历；只有无法索引的非标准对象才走逐边访问的兜底路径。
+
+## 支持范围与兜底分支的定位
+
+``pyproject.toml`` 把下限定在 ``hypernetx>=2.4.3``，**不承诺支持 1.x**：
+
+* 1.x 的接口（``H.edges.size``、``H.nodes.neighbors`` 等属性）已在 2.x 移除，
+  本模块只提供 2.x 的写法；
+* 各函数里的 ``try/except`` 兜底**不是**为 1.x 准备的，而是为「非
+  hypernetx 对象」（例如 hypergraphx 超图、只实现了 ``edges`` / ``nodes`` 的
+  自定义容器）准备的：这些对象可以走 ``Topology`` 索引，但没有
+  ``incidence_dict`` 这类私有便利属性；
+* CI 的依赖矩阵同时跑「声明下限（2.4.3）」与「最新版」，因此下限一侧是被
+  真实测试覆盖的，兜底分支不承担版本兼容职责。
+
+需要判断某段兜底是否还有用时，先问「这个对象会不会进到分析子包」；若不会，
+就不要为它加代码。
 """
 
 from __future__ import annotations

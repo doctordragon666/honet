@@ -16,7 +16,7 @@ from honet._deps import require
 if TYPE_CHECKING:
     import numpy as np
     from matplotlib.axes import Axes
-    from matplotlib.figure import Figure
+    from matplotlib.figure import Figure, SubFigure
 
 
 def maybe_show() -> None:
@@ -37,7 +37,7 @@ def resolve_axes(
     ax: Axes | None = None,
     *,
     figsize: tuple[float, float] = (6, 5),
-) -> tuple[Figure, Axes]:
+) -> tuple[Figure | SubFigure, Axes]:
     """返回 ``(figure, axes)``。
 
     参数:
@@ -46,7 +46,9 @@ def resolve_axes(
 
     返回:
         ``(画布, 坐标轴)``；传入 ``ax`` 时返回 ``(ax.figure, ax)`` 本身，
-        调用方据此可以安全地继续在传入的坐标轴上绘制。
+        调用方据此可以安全地继续在传入的坐标轴上绘制。传入的坐标轴若属于
+        子图（``SubFigure``），返回的画布就是该子图对象——这是 matplotlib
+        的真实类型，不做伪装。
     """
     plt = require("matplotlib.pyplot", extra="viz")
     if ax is None:

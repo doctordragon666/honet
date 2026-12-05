@@ -1,4 +1,4 @@
-# push / PR 的常规校验：测试、静态检查、文档构建。
+# push / PR 的常规校验：测试、静态检查、类型检查、文档构建、依赖兼容矩阵。
 #
 # 与发布工作流的分工：
 # * 本工作流只校验，不发布任何东西；
@@ -48,8 +48,54 @@ jobs:
           uv run ruff check .
           uv run ruff format --check .
 
+      - name: 类型检查（mypy，0 错误为基线）
+        run: uv run mypy
+
       - name: AI 使用说明覆盖度（llms.txt ↔ __all__）
         run: uv run python tools/_check_llms.py
+
+      # 串行执行：本套件的耗时集中在单个 18 s 的零模型用例上，
+      # 实测 xdist（-n auto / -n 2 / -n 4）在 Windows 上反而更慢；
+      # 只跑快速子集请用 `uv run pytest -m "not slow"`。
+      - name: 测试
+        run: uv run pytest -q
+
+  deps:
+    name: 依赖兼容矩阵 (${{ matrix.resolution }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # lowest-direct：把每个直接依赖降到声明下限，验证「下限不是写着好看」
+        # latest：默认解析，跟随 uv.lock 更新后的最新可用版本
+        resolution: ["lowest-direct", "latest"]
+        include:
+          - resolution: "lowest-direct"
+            # 下限矩阵需要下载/编译较老的 wheel，首次上线先观察一轮：
+            # 本地网络吞吐不足以完整验证，等 CI 稳定跑通后删掉 observed-only。
+            continue-on-error: true
+          - resolution: "latest"
+            continue-on-error: false
+    continue-on-error: ${{ matrix.continue-on-error }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: 安装依赖（${{ matrix.resolution }}）
+        run: |
+          if [ "${{ matrix.resolution }}" = "lowest-direct" ]; then
+            uv sync --group dev --extra all --resolution lowest-direct
+          else
+            uv sync --group dev --extra all --upgrade
+          fi
+
+      - name: 记录实际版本
+        run: uv pip list --format freeze | grep -Ei "hypernetx|networkx|numpy|pandas|scipy|scikit-learn|xgi|hypergraphx|matplotlib|geopandas"
 
       - name: 测试
         run: uv run pytest -q

@@ -242,6 +242,8 @@ def extract_community_partition(
     only_qh: bool = False,
 ) -> dict[str, Any] | float:
     """按 ``method`` 划分超图并返回模块度与分区。"""
+    # 各方法返回的分区形态不同：list[set] 或 list[list]
+    partition: Any
     if method is Method.KUMAR:
         partition = kumar(hnx_g)
     elif method is Method.LAST_STEP:
@@ -257,7 +259,8 @@ def extract_community_partition(
     elif method is Method.Hierarchy:
         partition = hierarchy_method(hnx_g)
     else:
-        msg = f"未实现的社区划分方法：{method!r}"
+        # 防御性兜底：枚举已穷尽，但旧代码可能传字符串
+        msg = f"未实现的社区划分方法：{method!r}"  # type: ignore[unreachable]
         raise ValueError(msg)
 
     if partition is None:

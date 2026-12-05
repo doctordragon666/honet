@@ -20,7 +20,7 @@
 from __future__ import annotations
 
 from numbers import Number
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from honet._deps import require
 
@@ -50,8 +50,13 @@ def format_latex_value(value: Any) -> str:
 
     if pd.isna(value):
         return ""
-    if isinstance(value, Number) and not isinstance(value, bool):
-        numeric_value = float(value)
+    # bool 是 int 的子类（也属于 Number），必须单独处理，否则 True 会被写成 1
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, Number):
+        # ``Number`` 是运行时 ABC，numpy 标量等都能 ``float()``；
+        # 类型层面用 ``cast`` 说明这一点，避免为类型检查引入分支。
+        numeric_value = float(cast(Any, value))
         if numeric_value.is_integer():
             return str(int(numeric_value))
         return f"{numeric_value:.3f}"

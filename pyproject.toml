@@ -85,8 +85,10 @@ Issues = "https://github.com/doctordragon666/honet/issues"
 [dependency-groups]
 # 开发期依赖：只用于测试与静态检查，不会进入发布到 PyPI 的运行依赖
 dev = [
+    "mypy>=1.13",
     "pandas>=2.0",
     "pytest>=8.3",
+    "pytest-xdist>=3.6",
     "ruff>=0.9",
 ]
 docs = [
@@ -130,3 +132,20 @@ known-first-party = ["honet"]
 # tests 目录无需手工加入 sys.path：包以可编辑模式安装进虚拟环境
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+markers = [
+    "slow: 随机模拟 / 谱分解 / 文件 IO 等慢用例，`-m \"not slow\"` 可跳过",
+]
+
+[tool.mypy]
+# 只检查项目自身源码；测试与工具脚本不在此列（断言式代码类型噪音大）
+python_version = "3.12"
+files = ["src/honet"]
+# 第三方库（hypernetx / hypergraphx / HAT 等）没有 stub，缺包也不应报错：
+# 分析子包本来就是可选依赖，CI 不装某些 extras 时也必须能过
+ignore_missing_imports = true
+# 渐进式：先要求「0 错误」，不启用 strict；后续可逐项打开
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_unreachable = true
+# 不因此中断：把全部错误一次列全，便于批量修
+show_error_codes = true

@@ -33,12 +33,12 @@ class SimplexRanking:
     """一个 2-单纯形的牵制优先级。
 
     属性:
-        simplex: 该 2-单纯形的三个结点（升序）。
+        simplex: 该单纯形的结点下标（升序）；2-单纯形即三个结点。
         delta: 选择指标 ``Δ^s``。
         rank: 排名（1 为最该牵制）。
     """
 
-    simplex: tuple[int, int, int]
+    simplex: tuple[int, ...]
     delta: float
     rank: int
 

@@ -263,6 +263,10 @@ class TestMetrics:
 
         assert calc_entropy(H) == pytest.approx(0.6931471805599453)
 
+    # 1000 次零模型重排 × 1000 步，独占全量测试时间的一半（约 18 s）
+    @pytest.mark.slow
+    # 1000 次零模型重排 × 1000 步，独占全量测试时间的一半（约 18 s）
+    @pytest.mark.slow
     def test_calc_assortativity_returns_pair(self):
         """``calc_assortativity`` 返回 ``(r, p)``，单超边时 r 为 0。
 

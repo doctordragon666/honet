@@ -43,7 +43,8 @@ def convert_xgi_to_hypernetx(xgi_hg: Any) -> Any:
     hnx = require("hypernetx")
 
     # 1. 取出 members：可能是方法（xgi 1.x），也可能是属性（早期版本）
-    members = getattr(xgi_hg.edges, "members", None)
+    # 形态因版本而异（方法 / 字典 / 列表 / 甚至缺失），统一按 Any 处理
+    members: Any = getattr(xgi_hg.edges, "members", None)
     edges_obj = members() if callable(members) else members
 
     # 2. 归一化为 {边标识: 成员列表}

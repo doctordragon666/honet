@@ -13,7 +13,7 @@ from honet.plot._style import apply_style
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
-    from matplotlib.figure import Figure
+    from matplotlib.figure import Figure, SubFigure
 
 #: 相图两态配色：0=爆发感染（红），1=无感染（浅粉）
 _PHASE_COLORS = ("#fb6a4a", "#fde0dd")
@@ -27,7 +27,7 @@ def draw_sis_phase(
     beta2_border: tuple[float, float],
     beta_higher_border: tuple[float, float],
     ax: Axes | None = None,
-) -> tuple[Figure, Axes]:
+) -> tuple[Figure | SubFigure, Axes]:
     """绘制 SIS 模型的 ``(beta2, beta_high)`` 相图。
 
     参数:
@@ -62,12 +62,12 @@ def draw_sis_phase(
     cmap = ListedColormap(list(_PHASE_COLORS))
     norm = BoundaryNorm([-0.5, 0.5, 1.5], cmap.N)
 
-    extent = [
+    extent = (
         float(beta2_border[0]),
         float(beta2_border[1]),
         float(beta_higher_border[0]),
         float(beta_higher_border[1]),
-    ]
+    )
 
     axes.imshow(
         data,
