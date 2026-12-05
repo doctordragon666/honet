@@ -371,8 +371,8 @@ uv run --with "honet==0.2.0" python -c "import honet; print(honet.__version__)"
   *Actions → Scheduled PyPI Release → Run workflow* 手动触发；
 - **行为**：读取 `pyproject.toml` 的版本号 → 预发布版本（`*.devN` / `*aN` / `*bN` / `*rcN`）
   直接跳过（按第 2 节策略只发 TestPyPI）→ PyPI 上已存在该版本则跳过 → 否则依次执行
-  `uv sync --group dev --extra all`、`pytest`、`ruff check`、`ruff format --check`、
-  `uv build`、`uvx twine check`，
+  `uv sync --group dev --extra all`、依赖自检、`pytest`、`ruff check`、
+  `ruff format --check`、`uv build`、`uvx twine check`，
   全部通过后用 Trusted Publishing 上传；
 - **认证**：PyPI *Trusted Publishing*（OIDC），仓库不保存 API token，也不配置 GitHub Secret；
 - **幂等**：同一版本重复运行只会跳过，不会尝试覆盖（PyPI 不允许覆盖已发布文件）。

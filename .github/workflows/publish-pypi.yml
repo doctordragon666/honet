@@ -68,9 +68,17 @@ jobs:
             echo "value=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: 安装开发依赖
+      - name: 安装开发与测试依赖
         if: steps.channel.outputs.stable == 'true' && steps.exists.outputs.value == 'false'
-        run: uv sync --group dev
+        # 测试文件顶层会 import hypernetx / matplotlib，只装 dev 组会在收集阶段失败。
+        run: uv sync --group dev --extra all
+
+      - name: 自检测试依赖
+        if: steps.channel.outputs.stable == 'true' && steps.exists.outputs.value == 'false'
+        # 缺包时立刻给出可读错误，而不是让 pytest 抛一串收集错误。
+        run: |
+          uv run python -c "import hypernetx, matplotlib, numpy, pandas, scipy"
+          echo "测试依赖齐全：hypernetx / matplotlib / numpy / pandas / scipy"
 
       - name: 运行测试
         if: steps.channel.outputs.stable == 'true' && steps.exists.outputs.value == 'false'
