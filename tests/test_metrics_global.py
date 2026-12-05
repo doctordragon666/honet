@@ -369,6 +369,41 @@ class TestHnxsGlobal:
         assert list(table.index) == [2019]
         assert 0.0 <= table.loc[2019, "高阶网络可约性"] <= 1.0
 
+    def test_selected_metrics_keep_requested_order(self, hg: hnx.Hypergraph) -> None:
+        """``metrics`` 指定多列时，列顺序与传入顺序一致。"""
+        table = hnxs_global({2020: hg}, metrics=["自然连通度", "香农熵", "高阶网络可约性"])
+        assert list(table.columns) == ["自然连通度", "香农熵", "高阶网络可约性"]
+
+    def test_multi_metric_values_match_individual_functions(self, hg: hnx.Hypergraph) -> None:
+        """每个单元格复用已有的全局指标实现，逐值一致（不在汇总里重写算法）。"""
+        table = hnxs_global(
+            {2020: hg},
+            metrics=["香农熵", "信息增益", "全局聚类系数", "自然连通度"],
+        )
+        row = table.loc[2020]
+
+        assert row["香农熵"] == pytest.approx(calc_entropy(hg))
+        assert row["信息增益"] == pytest.approx(calc_information_gain(hg))
+        assert row["全局聚类系数"] == pytest.approx(calc_clustering_coefficient_g(hg))
+        assert row["自然连通度"] == pytest.approx(calc_natural_connectivity(hg))
+
+    def test_default_matches_explicit_reducibility_only(self, hg: hnx.Hypergraph) -> None:
+        """默认参数与显式传单个可约性指标完全等价（向后兼容的硬约束）。"""
+        default = hnxs_global({2020: hg, 2021: hg})
+        explicit = hnxs_global({2020: hg, 2021: hg}, metrics=["高阶网络可约性"])
+
+        assert default.equals(explicit)
+
+    def test_rejects_unknown_metric(self, hg: hnx.Hypergraph) -> None:
+        """未知指标名列出可选名，避免静默返回半张表。"""
+        with pytest.raises(ValueError, match="不支持指标"):
+            hnxs_global({2020: hg}, metrics=["香农熵", "不存在的指标"])
+
+    def test_rejects_empty_metric_sequence(self, hg: hnx.Hypergraph) -> None:
+        """空序列会得到零列表，没有意义，直接在入口拒绝。"""
+        with pytest.raises(ValueError, match="不能为空"):
+            hnxs_global({2020: hg}, metrics=[])
+
 
 class TestAvgDegreeByEdgeSize:
     """超边级指标 ``get_avg_degree_by_edge_size``。

@@ -518,7 +518,7 @@ def sub_reducibility(
                 best = higher[int(np.argmin([M[r][layer] for r in higher]))]
                 total += M[best][layer]
             costs_by_reps[tuple(sorted(chosen))] = total
-        best_reps = min(costs_by_reps, key=costs_by_reps.get)
+        best_reps = min(costs_by_reps, key=lambda reps: costs_by_reps[reps])
         best_cost = costs_by_reps[best_reps]
     else:
         rep_history: list[list[int]] = []
@@ -623,7 +623,29 @@ def calc_reducibility(H: Any, no_layer: bool = True, weighted: bool = False) -> 
     return _cache.cached(H, cache_key, _compute)
 
 
-def hnxs_global(hnxs: dict[Any, Any]) -> Any:
+#: ``hnxs_global`` 支持的指标名 → 单超图求值函数。
+#:
+#: 键即输出的列名（沿用旧库的中文口径），值统一接受一个超图、返回标量。
+#: 全部复用本模块已有的公开实现，不在汇总函数里重写算法；同配系数
+#: （:func:`calc_assortativity`）需要 1000 次零模型重排、且带随机种子，
+#: 成本与确定性都不适合批量汇总，故不列入。
+_HNXS_METRICS: dict[str, Any] = {
+    "香农熵": calc_entropy,
+    "信息增益": calc_information_gain,
+    "全局聚类系数": calc_clustering_coefficient_g,
+    "自然连通度": calc_natural_connectivity,
+    # 加权口径与旧实现一致：单元格取 no_layer=True 的标量
+    "高阶网络可约性": lambda graph: calc_reducibility(graph, weighted=True),
+}
+
+#: 默认指标：只有可约性一列，保持与旧实现逐值一致（向后兼容）。
+_DEFAULT_HNXS_METRICS: tuple[str, ...] = ("高阶网络可约性",)
+
+
+def hnxs_global(
+    hnxs: dict[Any, Any],
+    metrics: Iterable[str] | None = None,
+) -> Any:
     """计算多个高阶网络的整体性质，输出成表格。
 
     把「一堆超图（通常按年份排列）」压成一张 ``pandas.DataFrame``：行是时间键，
@@ -631,18 +653,37 @@ def hnxs_global(hnxs: dict[Any, Any]) -> Any:
 
     参数:
         hnxs: ``{时间键: 超图对象}``，超图可以是 hypernetx 或 hypergraphx 对象。
+        metrics: 要统计的指标名序列；``None``（默认）等价于
+            ``("高阶网络可约性",)``，即旧实现的一列输出。可选名字见下表，
+            列顺序与传入顺序一致。
+
+    支持的指标名（键即列名）：
+
+    ==================  ==========================================
+    指标名              口径
+    ==================  ==========================================
+    ``高阶网络可约性``  加权可约性（:func:`calc_reducibility`，``weighted=True``）
+    ``香农熵``          超度分布香农熵（:func:`calc_entropy`）
+    ``信息增益``        相对成对投影网络的信息增益（:func:`calc_information_gain`）
+    ``全局聚类系数``    结点局部聚类系数的均值（:func:`calc_clustering_coefficient_g`）
+    ``自然连通度``      邻接矩阵特征值的指数平均取对数（:func:`calc_natural_connectivity`）
+    ==================  ==========================================
 
     返回:
         ``pandas.DataFrame``，索引为 ``hnxs`` 的键（如年份），列为指标名。
-        当前只统计一项指标「高阶网络可约性」（加权口径），与旧实现一致——
-        旧代码里其余指标都已被注释掉。
+
+    抛出:
+        ValueError: ``metrics`` 里出现不支持的指标名（消息会列出可选名）。
+        ImportError: 缺少 ``honet[analysis]``（``高阶网络可约性`` 另需
+            ``hypergraphx``）。
 
     说明:
         **与旧实现的差异**：旧代码用 ``isinstance(H_hnx, hnx.Hypergraph)`` 判断
         输入，非 hypernetx 对象会被原样转交下游；这里改由
         :func:`honet.metrics.calc_reducibility` 统一处理（既接受 hypernetx 也
-        接受 hypergraphx 超图）。单元格取 ``no_layer=True`` 的标量口径，
-        与旧实现一致。
+        接受 hypergraphx 超图）。可约性单元格取 ``no_layer=True`` 的标量口径，
+        与旧实现一致。旧代码里其余指标被注释掉了，现在通过 ``metrics`` 参数
+        显式开启——默认输出形状不变，开启多列属于纯增量。
 
     示例:
         >>> import hypernetx as hnx
@@ -651,11 +692,25 @@ def hnxs_global(hnxs: dict[Any, Any]) -> Any:
         >>> table = hnxs_global({2020: H1, 2021: H2})
         >>> list(table.columns)
         ['高阶网络可约性']
+        >>> table = hnxs_global({2020: H1, 2021: H2}, metrics=["香农熵", "自然连通度"])
+        >>> list(table.columns)
+        ['香农熵', '自然连通度']
     """
     pd = require("pandas")
 
+    selected = _DEFAULT_HNXS_METRICS if metrics is None else tuple(metrics)
+    if not selected:
+        msg = "hnxs_global 的 metrics 不能为空；可选名：" + "、".join(_HNXS_METRICS)
+        raise ValueError(msg)
+
+    unknown = [name for name in selected if name not in _HNXS_METRICS]
+    if unknown:
+        msg = f"hnxs_global 不支持指标 {unknown}；可选名：" + "、".join(_HNXS_METRICS)
+        raise ValueError(msg)
+
+    functions = {name: _HNXS_METRICS[name] for name in selected}
     rows = {
-        key: {"高阶网络可约性": calc_reducibility(graph, weighted=True)}
+        key: {name: function(graph) for name, function in functions.items()}
         for key, graph in hnxs.items()
     }
     return pd.DataFrame(rows).T

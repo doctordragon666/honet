@@ -34,6 +34,7 @@ from matplotlib.axes import Axes  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
 from honet.attack import degree_attack_sequence, execute_attack  # noqa: E402
+from honet.metrics import hnxs_global  # noqa: E402
 from honet.plot import (  # noqa: E402
     _sub_draw_sir_community,
     _sub_draw_sis_community,
@@ -440,6 +441,19 @@ class TestDrawHnxsGlobal:
         _, ax = plt.subplots()
         metrics = pd.DataFrame({"平均度": [1.0, 2.0]}, index=[2019, 2020])
         assert draw_hnxs_global(metrics, ax=ax) is ax
+
+    def test_legend_covers_every_column(self, hg: hnx.Hypergraph) -> None:
+        """图例条目数等于列数，且标签就是 ``hnxs_global`` 的指标名。"""
+        table = hnxs_global(
+            {2019: hg, 2020: hg},
+            metrics=["香农熵", "自然连通度", "高阶网络可约性"],
+        )
+
+        ax = draw_hnxs_global(table)
+
+        labels = [text.get_text() for text in ax.get_legend().get_texts()]
+        assert labels == ["香农熵", "自然连通度", "高阶网络可约性"]
+        assert len(ax.lines) == len(table.columns)
 
 
 class TestDrawTestAssortativity:
