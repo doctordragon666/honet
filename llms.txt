@@ -188,11 +188,11 @@ is_controllable(A, B)    # True
 - `honet.plot`: `draw_attack_results`、`draw_communities_onmap`、`draw_community_partition`、`draw_control_partition`、`draw_hnxs_global`、`draw_sir`、`draw_sis`、`draw_sis_community`、`draw_sis_init`、`draw_sis_init_beta`、`draw_sis_phase`、`draw_test_assortativity`
 - `honet.export`: `beautify_global_metrics`、`beautify_honcommunity`、`load_global_metrics`、`load_honcommunity`、`to_latex`
 
-两个历史别名**不在**上文清单（`__all__`）里，但为兼容旧代码仍可按属性访问：
-`honet.contagion._parse_strategy`（即 `resolve_strategy`）与
-`honet.plot.draw_sis_conmmunity`（错拼，即 `draw_sis_community`）。新代码不要用它们；
-`from honet.plot import *` / `from honet.contagion import *` 都不会带出别名。
-`honet.plot` 的下划线辅助函数（`_sub_draw_sis_community` 等）同样不在 `__all__` 里。
+上一段清单即各子包 `__all__` 的全部内容，`from honet.<子包> import *` 只会带出这些名字。
+`honet.plot` 的下划线辅助函数（`_sub_draw_sis_community` 等）不在 `__all__` 里，不应作为入口。
+旧库的两个遗留名在首次公开发行前已移除，不能访问：`honet.plot.draw_sis_conmmunity`
+（错拼）请改用 `draw_sis_community`；`honet.contagion._parse_strategy` 是旧库的私有
+辅助函数，现为内部实现 `honet.contagion._strategies.resolve_strategy`，不属于公开 API。
 
 ## API 速查
 

@@ -3,8 +3,7 @@
 覆盖点：
 
 * 12 个公开绘图函数与 2 个私有子绘图函数都能在真实数据上跑通，且返回正确的
-  ``Axes`` / ``(Figure, Axes)`` 对象；旧名别名 ``draw_sis_conmmunity`` 仍可访问
-  但不在 ``__all__`` 中；
+  ``Axes`` / ``(Figure, Axes)`` 对象；私有辅助函数不在 ``__all__`` 中；
 * 传入 ``ax`` 时函数就在该坐标轴上绘制（不新建画布），不传时自行新建；
 * 事件字典的状态回放（``'I'`` / ``'S'`` / ``'R'``）与按社团计数结果正确；
 * 惰性导出：``import honet.plot`` 不会拉入 matplotlib / numpy。
@@ -46,7 +45,6 @@ from honet.plot import (  # noqa: E402
     draw_sir,
     draw_sis,
     draw_sis_community,
-    draw_sis_conmmunity,
     draw_sis_init,
     draw_sis_init_beta,
     draw_sis_phase,
@@ -322,11 +320,7 @@ class TestSubDrawCommunity:
 
 
 class TestDrawSisCommunity:
-    """``draw_sis_community`` 与旧名别名 ``draw_sis_conmmunity``。"""
-
-    def test_alias_points_to_same_function(self) -> None:
-        """旧名别名与规范名指向同一个函数对象。"""
-        assert draw_sis_conmmunity is draw_sis_community
+    """``draw_sis_community`` 的面板布局与返回值。"""
 
     def test_one_panel_per_partition(self, sis_events: dict) -> None:
         """两套社团划分各占一个面板，每个面板画出该套划分的全部社团曲线。"""
@@ -562,7 +556,7 @@ class TestLazyExport:
         assert completed.stdout.strip() == "[]"
 
     def test_exports_sorted_and_complete(self) -> None:
-        """``__all__`` 覆盖 12 个公开名字且按字母序（不含私有辅助函数与错拼别名）。"""
+        """``__all__`` 覆盖 12 个公开名字且按字母序（不含私有辅助函数）。"""
         import honet.plot as plot
 
         expected = {
@@ -590,18 +584,13 @@ class TestLazyExport:
         assert callable(plot._sub_draw_sir_community)
         assert "_sub_draw_sis_community" not in plot.__all__
 
-    def test_alias_survives_private_helper_import(self) -> None:
-        """先访问私有辅助函数、再访问旧名别名，别名仍是可调用函数。
-
-        这是一处真实的惰性遮蔽陷阱：``import honet.plot._sub_draw_sis_community``
-        会把模块对象写回包的 ``_sub_draw_sis_community`` 属性；别名解析若不走
-        规范名，就会被同名模块遮蔽。
-        """
+    def test_removed_misspelled_name_is_gone(self) -> None:
+        """旧库错拼名 ``draw_sis_conmmunity`` 从未发布，已彻底移除。"""
         import honet.plot as plot
 
-        assert callable(plot._sub_draw_sis_community)
-        assert callable(plot.draw_sis_conmmunity)
-        assert plot.draw_sis_conmmunity is plot.draw_sis_community
+        assert not hasattr(plot, "draw_sis_conmmunity")
+        with pytest.raises(AttributeError, match="no attribute"):
+            _ = plot.draw_sis_conmmunity
 
     def test_unknown_attribute(self) -> None:
         """访问不存在的符号抛 AttributeError。"""

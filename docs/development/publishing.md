@@ -77,6 +77,9 @@ PEP 440 排序：`0.2.0.dev1 < 0.2.0a1 < 0.2.0b1 < 0.2.0rc1 < 0.2.0`。
 | 向后兼容的新功能 | MINOR | `0.2.0` → `0.3.0` |
 | 向后兼容的修复 | PATCH | `0.2.0` → `0.2.1` |
 
+> `0.x` 阶段是 SemVer 意义上的「初始开发期」，API 尚未稳定：破坏性变更走 MINOR，
+> 不占用 MAJOR。具体判定见 [2.3](#23-弃用与移除策略)。
+
 ### 2.2 版本号只有一个真源
 
 版本号只写在 `pyproject.toml` 的 `[project].version`。`src/honet/__init__.py` 在运行期用
@@ -93,6 +96,32 @@ uv version --bump patch         # 递增 PATCH（0.1.0 → 0.1.1）
 
 > `uv version` 会顺带同步环境，改完可直接
 > `uv run python -c "import honet; print(honet.__version__)"` 复核。
+
+### 2.3 弃用与移除策略
+
+判断一个名字能不能直接删，看它**是否上过 PyPI**，而不是看它在仓库里存在多久：
+
+| 情形 | 版本位 | 要求 |
+| --- | --- | --- |
+| 已随某个发行版发布过的公开名字 | MINOR | 至少保留一个 minor 周期的弃用期 |
+| 从未出现在任何发行版里的名字 | 无 | 可直接删除，在 `CHANGELOG` 说明即可 |
+
+「发布过」以 PyPI 上的 wheel 为准：只要某个名字在任一版本里可按属性访问，或出现在
+`__all__` 中，就受上表约束；仓库内部做过、但从未打包发布的私有名与错拼别名不受约束。
+判定方式：下载对应 wheel 后 `grep` 该名字，或查
+`https://pypi.org/pypi/honet/json` 的 `releases` 列表。
+
+已发布名字的弃用流程：
+
+1. 从 `__all__` 移除并同步 API 参考页、`llms.txt` 与示例，不再推荐使用；
+2. 访问时发出 `DeprecationWarning`，消息给出替代名与预计移除版本；
+3. `CHANGELOG` 的 `Deprecated` 分区记录「自 X.Y.Z 弃用，将在 A.B.C 移除」；
+4. 到期版本删除实现与文档残留，`CHANGELOG` 的 `Removed` 分区记录；
+5. 在 `tests/test_package.py` 保留「该名字已不存在」的断言，防止名字回流。
+
+> 例：`contagion._parse_strategy` 与 `plot.draw_sis_conmmunity` 从未进入
+> `0.1.x` 的 wheel（`0.1.1` 不含分析子包），因此按上表「无版本位」直接删除，
+> 不设弃用期。
 
 ---
 

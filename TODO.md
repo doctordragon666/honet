@@ -234,7 +234,7 @@ hypernetx 2.x 曾删除大量 1.x 接口（现由 `_hnx.py` 适配，该文件�
 **待确认**
 - 目标版本号取 `0.2.0` 还是 `0.1.2`（本次含新增公开函数，按语义化版本更接近 minor）。
 - 发布说明是否需要显式提示 `__all__` 收缩（`contagion._parse_strategy`、`plot.draw_sis_conmmunity`
-  已移出 `__all__`，属性访问仍保留）。
+  已在首版发布前移除，从未出现在 `0.1.x` 发行版中，不构成破坏性变更）。
 
 ---
 
@@ -251,7 +251,6 @@ hypernetx 2.x 曾删除大量 1.x 接口（现由 `_hnx.py` 适配，该文件�
 | --- | --- | --- | --- |
 | Q1 | CI 是否长期把 HAT 纳入默认测试依赖 | 决定 CI 时长与控制层拓扑用例是否默认跳过 | 当前随 `--extra all` 安装；若过慢，拆成独立 job 只跑控制层 |
 | Q2 | Python 3.13 下 geopandas / HAT 的 wheel 可用性 | 决定 CI 矩阵是否阻塞 | 现有 3.13 job 为 `continue-on-error`，确认可用后删除该设置 |
-| Q3 | `_parse_strategy` / `draw_sis_conmmunity` 的移除版本 | 影响兼容性承诺 | 已移出 `__all__` 且仍可访问；保留一个 minor 周期后删除属性 |
 | Q4 | `hnxs_global` 默认列是否改为全指标 | 属于输出形状的破坏性变更 | 下个大版本再改，当前用参数显式开启 |
 | Q5 | hypernetx 1.x 是否仍支持 | 决定 `_hnx.py` 维护成本与测试矩阵 | 若无下游使用，明确只支持 2.x |
 | Q6 | 下一版本号与发布时点 | 影响 CHANGELOG 分区与发布流程 | 建议 `0.2.0`，先 dev 后 rc |

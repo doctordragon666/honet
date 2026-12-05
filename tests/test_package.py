@@ -37,8 +37,9 @@ _SUBPACKAGES: tuple[str, ...] = (
     "export",
 )
 
-#: 保留属性访问、但已从 ``__all__`` 移出的历史别名。
-_DEPRECATED_ALIASES: tuple[tuple[str, str], ...] = (
+#: 旧库遗留、但**从未随发行版发布**的名字：在首次公开发行前已移除。
+#: 保留断言，防止以后误把它们加回 ``__all__`` 或实现模块。
+_REMOVED_LEGACY_NAMES: tuple[tuple[str, str], ...] = (
     ("contagion", "_parse_strategy"),
     ("plot", "draw_sis_conmmunity"),
 )
@@ -82,9 +83,9 @@ class TestSubpackageContracts:
 
     子包用 PEP 562 惰性导出，``__all__`` 就是对外承诺。三条底线：
 
-    * 不带下划线开头的名字（历史私有别名走属性访问，别混进 ``import *``）；
+    * 不带下划线开头的名字，私有符号不混进 ``import *``；
     * 每个名字取值可调用，且不是同名实现模块（惰性遮蔽会让函数变成 module）；
-    * 已弃用的错拼别名仍可访问，但不出现在 ``__all__`` 里。
+    * 从未发布过的旧库遗留名已移除，不会悄悄回到公开面。
     """
 
     @pytest.mark.parametrize("subpackage", _SUBPACKAGES)
@@ -111,17 +112,23 @@ class TestSubpackageContracts:
                     broken.append(f"{subpackage}.{name} 不可调用：{type(value).__name__}")
         assert broken == []
 
-    @pytest.mark.parametrize(("subpackage", "alias"), _DEPRECATED_ALIASES)
-    def test_deprecated_alias_kept_outside_all(self, subpackage: str, alias: str) -> None:
-        """历史别名仍可直接调用，但不进 ``__all__``，也不被 ``import *`` 带出。"""
+    @pytest.mark.parametrize("subpackage", _SUBPACKAGES)
+    def test_star_import_matches_all(self, subpackage: str) -> None:
+        """``import *`` 带出的名字恰好等于 ``__all__``，不多也不少。"""
         module = importlib.import_module(f"honet.{subpackage}")
-
-        assert alias not in module.__all__
-        assert callable(getattr(module, alias))
 
         namespace: dict[str, object] = {}
         exec(f"from honet.{subpackage} import *", namespace)  # noqa: S102 - 测试专用
+
         assert set(namespace) - {"__builtins__"} == set(module.__all__)
+
+    @pytest.mark.parametrize(("subpackage", "name"), _REMOVED_LEGACY_NAMES)
+    def test_removed_legacy_name_is_gone(self, subpackage: str, name: str) -> None:
+        """从未公开发布过的旧名不可访问，也不会被重新加进 ``__all__``。"""
+        module = importlib.import_module(f"honet.{subpackage}")
+
+        assert name not in module.__all__
+        assert not hasattr(module, name)
 
 
 class TestVersionConsistency:

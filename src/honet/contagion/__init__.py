@@ -6,9 +6,6 @@
 旧的驼峰命名（``honSIS`` / ``honSIR`` / ``Contagion_Method`` /
 ``discrete_SIS_control`` / ``RandomDiscrete_SIS`` 等）保留为别名，指向同一个
 对象，便于旧代码平滑迁移；新代码请使用 snake_case 名字。
-
-旧库的私有辅助函数 ``_parse_strategy``（现名 ``resolve_strategy``）只保留属性访问，
-以下划线开头，**不在** ``__all__`` 中；``from honet.contagion import *`` 不会得到它。
 """
 
 from __future__ import annotations
@@ -58,13 +55,10 @@ _EXPORTS = {
     "RandomDiscrete_SIR": "honet.contagion.random_discrete_sir:random_discrete_sir",
     "RandomGillespie_SIS": "honet.contagion.random_gillespie_sis:random_gillespie_sis",
     "RandomGillespie_SIR": "honet.contagion.random_gillespie_sir:random_gillespie_sir",
-    # 旧库私有辅助函数：语义等价，新名 resolve_strategy。旧名保留为可访问属性，
-    # 但以下划线开头，不进 __all__（``from honet.contagion import *`` 不会带出它）。
-    "_parse_strategy": "honet.contagion._strategies:resolve_strategy",
 }
 
-#: 公开清单只收不以 ``_`` 开头的名字：``_parse_strategy`` 这类历史别名按属性访问
-#: 保留（见 ``__getattr__``），但不应出现在 ``import *`` / API 参考页里。
+#: 公开清单只收不以 ``_`` 开头的名字，保证 ``import *`` 不导出私有符号
+#: （``_EXPORTS`` 里若出现下划线名，只能按属性访问）。
 __all__ = sorted(name for name in _EXPORTS if not name.startswith("_"))
 
 #: 内置模型规格的便捷访问名。这些是**数据对象**而非函数，因此不放进
