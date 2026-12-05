@@ -69,17 +69,12 @@ jobs:
         # lowest-direct：把每个直接依赖降到声明下限，验证「下限不是写着好看」
         # latest：默认解析，跟随 uv.lock 更新后的最新可用版本
         resolution: ["lowest-direct", "latest"]
-        include:
-          - resolution: "lowest-direct"
-            # 下限矩阵需要下载/编译较老的 wheel，首次上线先观察一轮：
-            # 本地网络吞吐不足以完整验证，等 CI 稳定跑通后删掉 observed-only。
-            continue-on-error: true
-          - resolution: "latest"
-            continue-on-error: false
-    continue-on-error: ${{ matrix.continue-on-error }}
     steps:
       - uses: actions/checkout@v4
 
+      # 必须钉 3.12：scikit-learn 1.4.x 只发布到 cp312 轮子，3.13 上只能源码构建，
+      # 而其 sdist 的 build-system.requires 钉死 numpy==2.0.0rc1（预发布版无法解析），
+      # 会让 lowest-direct 在解析阶段就必然失败——这是组合本身不可满足，不是环境问题。
       - name: 安装 uv
         uses: astral-sh/setup-uv@v5
         with:

@@ -717,7 +717,7 @@ requires-dist = [
     { name = "honet", extras = ["hat"], marker = "extra == 'all'" },
     { name = "honet", extras = ["viz"], marker = "extra == 'all'" },
     { name = "hypergraphanalysistoolbox", marker = "extra == 'hat'", specifier = ">=1.1.18" },
-    { name = "hypergraphx", marker = "extra == 'analysis'", specifier = ">=1.7" },
+    { name = "hypergraphx", marker = "extra == 'analysis'", specifier = ">=1.8" },
     { name = "hypernetx", marker = "extra == 'analysis'", specifier = ">=2.4.3" },
     { name = "matplotlib", marker = "extra == 'viz'", specifier = ">=3.8" },
     { name = "networkx", marker = "extra == 'analysis'", specifier = ">=3.4" },
@@ -727,7 +727,7 @@ requires-dist = [
     { name = "pandas", marker = "extra == 'pandas'", specifier = ">=2.0" },
     { name = "scikit-learn", marker = "extra == 'analysis'", specifier = ">=1.4" },
     { name = "scipy", marker = "extra == 'analysis'", specifier = ">=1.11" },
-    { name = "xgi", marker = "extra == 'analysis'", specifier = ">=0.9" },
+    { name = "xgi", marker = "extra == 'analysis'", specifier = ">=1.1" },
 ]
 provides-extras = ["pandas", "analysis", "viz", "excel", "hat", "all"]
 

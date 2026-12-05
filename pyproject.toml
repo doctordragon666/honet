@@ -46,9 +46,15 @@ analysis = [
     "pandas>=2.2",
     "scikit-learn>=1.4",
     "scipy>=1.11",
-    # honet.convert 的 xgi / hypergraphx 互转，以及 honet.metrics 的可约性指标
-    "xgi>=0.9",
-    "hypergraphx>=1.7",
+    # honet.convert 的 xgi / hypergraphx 互转，以及 honet.metrics 的可约性指标。
+    # 下限由「最低依赖矩阵」实测确定，不是随手写的：
+    # - xgi 1.1 起边字典的键与 `_edge` 结构才与 honet.convert 的假设一致
+    #   （0.9 下边 id 变成 'e0'、`edges` 返回 list，转换用例直接 AssertionError）；
+    # - hypergraphx 1.8 才提供 `measures.reducibility`、
+    #   `communities.get_num_hyperlink_communties`、`generation.configuration_model(seed=)`
+    #   与 `Hypergraph.edges`（1.7 下这四处分别报 ImportError / AttributeError / TypeError）。
+    "xgi>=1.1",
+    "hypergraphx>=1.8",
 ]
 # 绘图功能（honet.plot）额外需要 matplotlib；honet.io.load_map_data 需要 geopandas。
 viz = [

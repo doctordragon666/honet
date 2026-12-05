@@ -98,6 +98,18 @@
   - `tests/test_contagion_models.py` 增加 autouse 夹具：每个用例前换上注册表浅拷贝，
     用例结束即丢弃；并新增「自定义模型不遮蔽内置模型解析」「文件末尾注册表仍干净」
     两条断言，避免污染只在特定执行顺序下暴露。
+- **`analysis` 依赖下限写低，装到下限即不可用**
+  - `xgi>=1.1`（原 `>=0.9`）：0.9 下边 id 变成 `'e0'` 且 `edges` 返回 list，
+    `honet.convert` 的双向转换用例直接断言失败。
+  - `hypergraphx>=1.8`（原 `>=1.7`）：1.7 缺少 `measures.reducibility`、
+    `communities.get_num_hyperlink_communties`、`generation.configuration_model(seed=)`
+    与 `Hypergraph.edges` 四处 API，分别表现为 ImportError / AttributeError / TypeError；
+    受影响的正是可约性指标、社区发现与零模型相关功能。
+  - 下限由「最低依赖矩阵」实测确定：Python 3.12 + 上述下限（含 `numpy==2.0.0`、
+    `pandas==2.2.2`、`scipy==1.13.0`、`scikit-learn==1.4.2`、`networkx==3.4`、
+    `hypernetx==2.4.3`）跑出 817 passed / 19 skipped / 0 failed。
+  - 顺带去掉 `deps` 矩阵 `lowest-direct` 腿的 `continue-on-error`：下限失效现在会让
+    PR 变红，而不是被静默放过。
 
 
 ## [dev] — `X.Y.Z.devN`（仅 TestPyPI）
