@@ -52,6 +52,14 @@
 
 ### Changed
 
+- **公开清单收缩：历史私有名与错拼别名移出 `__all__`**
+  - `honet.contagion._parse_strategy` 与 `honet.plot.draw_sis_conmmunity` 不再出现在
+    各子包的 `__all__` 中，因此 `from honet.contagion import *` /
+    `from honet.plot import *` 不会再带出它们，API 参考页也不再为错拼名生成条目。
+  - 两个名字**仍可按属性访问**并指向同一实现（`contagion._parse_strategy(...)`、
+    `plot.draw_sis_conmmunity(...)` 不报错），旧代码无需立即修改；新代码请用
+    `resolve_strategy` 与 `draw_sis_community`。别名计划在后续 minor 版本移除。
+  - 分析层导出总数由 158 变为 156（`contagion` 30 → 29，`plot` 13 → 12）。
 - `docs/` 下的架构图移到 `docs/_static/`，架构图与 notebook 生成器路径随之更新。
 - `ruff` 的 `extend-exclude` 增加 `tools`（开发期脚本按展示效果排版，不做 lint）。
 - 修正若干 docstring 的行内标记：闭定界符（``` `` ``` / `**`）后紧跟全角括号或汉字时

@@ -1,7 +1,8 @@
 """绘制多组社团划分下的 SIS 感染曲线（2×2 面板）。
 
 对应旧库 ``hypertrade.draw.draw_sis_conmmunity`` （旧名拼写有误）。新名
-:func:`honet.plot.draw_sis_community`，旧名保留为别名。
+:func:`honet.plot.draw_sis_community`，旧名保留为别名：可属性访问，但**不在**
+``honet.plot.__all__`` 中，计划在后续版本移除。
 """
 
 from __future__ import annotations

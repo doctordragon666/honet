@@ -37,6 +37,10 @@ def resolve_strategy(strategy: str | Any) -> Any:
 
     抛出:
         ValueError: 策略名不在支持列表内。
+
+    说明:
+        旧库名 ``honet.contagion._parse_strategy`` 指向本函数，作为历史别名保留
+        （可属性访问，但不在 ``__all__`` 中，计划在后续版本移除）。
     """
     if callable(strategy):
         return strategy

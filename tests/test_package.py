@@ -17,10 +17,31 @@ import sys
 import tomllib
 from importlib.metadata import version as metadata_version
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
 import honet
+
+#: 十个分析子包（与 ``tools/_make_api.py`` / ``tools/_check_llms.py`` 保持一致）。
+_SUBPACKAGES: tuple[str, ...] = (
+    "io",
+    "convert",
+    "build",
+    "metrics",
+    "community",
+    "contagion",
+    "attack",
+    "control",
+    "plot",
+    "export",
+)
+
+#: 保留属性访问、但已从 ``__all__`` 移出的历史别名。
+_DEPRECATED_ALIASES: tuple[tuple[str, str], ...] = (
+    ("contagion", "_parse_strategy"),
+    ("plot", "draw_sis_conmmunity"),
+)
 
 
 def _pyproject_path() -> Path:
@@ -54,6 +75,53 @@ class TestPublicApi:
         exec("from honet import *", namespace)  # noqa: S102 - 测试专用
         exported = set(namespace) - {"__builtins__"}
         assert exported == set(honet.__all__)
+
+
+class TestSubpackageContracts:
+    """分析子包 ``__all__`` 的契约：只收公开的、可调用的真实实现。
+
+    子包用 PEP 562 惰性导出，``__all__`` 就是对外承诺。三条底线：
+
+    * 不带下划线开头的名字（历史私有别名走属性访问，别混进 ``import *``）；
+    * 每个名字取值可调用，且不是同名实现模块（惰性遮蔽会让函数变成 module）；
+    * 已弃用的错拼别名仍可访问，但不出现在 ``__all__`` 里。
+    """
+
+    @pytest.mark.parametrize("subpackage", _SUBPACKAGES)
+    def test_all_has_no_private_names(self, subpackage: str) -> None:
+        """``__all__`` 不得包含下划线开头的名字。"""
+        module = importlib.import_module(f"honet.{subpackage}")
+        private = [name for name in module.__all__ if name.startswith("_")]
+        assert private == []
+
+    def test_all_names_are_callable_and_not_shadowed(self) -> None:
+        """每个导出取值必须可调用，且不能是被同名模块遮蔽的 module 对象。
+
+        子包的实现模块有时与公开函数同名（``honet/contagion/hon_sis.py``），
+        import 子模块会把包属性写成模块对象；这里逐项验证访问层面已经还原。
+        """
+        broken = []
+        for subpackage in _SUBPACKAGES:
+            module = importlib.import_module(f"honet.{subpackage}")
+            for name in module.__all__:
+                value = getattr(module, name)
+                if isinstance(value, ModuleType):
+                    broken.append(f"{subpackage}.{name} 被同名模块遮蔽")
+                elif not callable(value):
+                    broken.append(f"{subpackage}.{name} 不可调用：{type(value).__name__}")
+        assert broken == []
+
+    @pytest.mark.parametrize(("subpackage", "alias"), _DEPRECATED_ALIASES)
+    def test_deprecated_alias_kept_outside_all(self, subpackage: str, alias: str) -> None:
+        """历史别名仍可直接调用，但不进 ``__all__``，也不被 ``import *`` 带出。"""
+        module = importlib.import_module(f"honet.{subpackage}")
+
+        assert alias not in module.__all__
+        assert callable(getattr(module, alias))
+
+        namespace: dict[str, object] = {}
+        exec(f"from honet.{subpackage} import *", namespace)  # noqa: S102 - 测试专用
+        assert set(namespace) - {"__builtins__"} == set(module.__all__)
 
 
 class TestVersionConsistency:

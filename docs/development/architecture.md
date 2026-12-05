@@ -36,7 +36,7 @@
 | `_deps.py` | 可选依赖统一导入；缺失时抛出带 `honet[extra]` 安装提示的 `ImportError` |
 | `_hnx.py` | hypernetx 1.x / 2.x 兼容层。2.x 删除了 `H.nodes.degree`、`H.edges.members()`、`H.edges.size`、`hnx.bipartite()` 等接口，全部在这里适配 |
 
-## ③ 分析层：10 个子包，158 个导出
+## ③ 分析层：10 个子包，156 个导出
 
 这些子包由旧库 `hypertrade` 全量迁入，功能不减。每个子包都通过 `_lazy.py`
 惰性导出，因此 `import honet` 不会因为它们的第三方依赖而变重。
@@ -48,14 +48,15 @@
 | `build` | 超图构建与随机生成（随机、无标度、聚类、小世界） | 6 | `analysis` |
 | `metrics` | 结点 / 超边 / 全局指标 | 16 | `analysis` |
 | `community` | 社区发现（Random / Basic / NMF / Recursive / Hierarchy / Kumar） | 15 | `analysis` |
-| `contagion` | 传播动力学 SIS / SIR（离散、随机、Gillespie、相图） | 30 | `analysis` |
+| `contagion` | 传播动力学 SIS / SIR（离散、随机、Gillespie、相图） | 29 | `analysis` |
 | `attack` | 攻击鲁棒性（随机 / 度 / 中心性 / 目标） | 6 | `analysis` |
 | `control` | 驱动节点控制（dilation、可达性、贪心）+ 控制律设计 | 54 | `hat` / `analysis` |
-| `plot` | 绘图（SIS/SIR 曲线、社区、地图、攻击结果） | 13 | `viz` |
+| `plot` | 绘图（SIS/SIR 曲线、社区、地图、攻击结果） | 12 | `viz` |
 | `export` | 导出 LaTeX / CSV / Excel | 5 | `analysis` |
 
-导出数以各子包 `__all__` 为准，由 `tools/_make_api.py` 读取；改动后重跑该脚本，
-[API 参考](../api/analysis.md) 与本表会一起更新。
+导出数以各子包 `__all__` 为准：[API 参考](../api/analysis.md) 由
+`tools/_make_api.py` 生成；本表是手写的，改动导出后需要一并更新，
+`tools/_check_llms.py` 会校验两处数字与 `__all__` 一致。
 
 ## 安装
 

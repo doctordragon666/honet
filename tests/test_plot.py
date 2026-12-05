@@ -2,8 +2,9 @@
 
 覆盖点：
 
-* 12 个公开绘图函数（含旧名别名 ``draw_sis_conmmunity``）与 2 个私有子绘图函数
-  都能在真实数据上跑通，且返回正确的 ``Axes`` / ``(Figure, Axes)`` 对象；
+* 12 个公开绘图函数与 2 个私有子绘图函数都能在真实数据上跑通，且返回正确的
+  ``Axes`` / ``(Figure, Axes)`` 对象；旧名别名 ``draw_sis_conmmunity`` 仍可访问
+  但不在 ``__all__`` 中；
 * 传入 ``ax`` 时函数就在该坐标轴上绘制（不新建画布），不传时自行新建；
 * 事件字典的状态回放（``'I'`` / ``'S'`` / ``'R'``）与按社团计数结果正确；
 * 惰性导出：``import honet.plot`` 不会拉入 matplotlib / numpy。
@@ -561,7 +562,7 @@ class TestLazyExport:
         assert completed.stdout.strip() == "[]"
 
     def test_exports_sorted_and_complete(self) -> None:
-        """``__all__`` 覆盖 13 个公开名字且按字母序（不含下划线开头的辅助函数）。"""
+        """``__all__`` 覆盖 12 个公开名字且按字母序（不含私有辅助函数与错拼别名）。"""
         import honet.plot as plot
 
         expected = {
@@ -573,7 +574,6 @@ class TestLazyExport:
             "draw_sir",
             "draw_sis",
             "draw_sis_community",
-            "draw_sis_conmmunity",
             "draw_sis_init",
             "draw_sis_init_beta",
             "draw_sis_phase",

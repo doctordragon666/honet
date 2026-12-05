@@ -182,15 +182,17 @@ is_controllable(A, B)    # True
 - `honet.build`: `build_hypernet`、`build_hypernets`、`clustered_hypergraph`、`generate_random_hypernet`、`scale_free_hypergraph`、`small_world_hypergraph`
 - `honet.metrics`: `assortativity_test`、`betweenness_centrality`、`calc_assortativity`、`calc_clustering_coefficient_g`、`calc_entropy`、`calc_information_gain`、`calc_natural_connectivity`、`calc_reducibility`、`clustering_coefficient`、`eigenvector_centrality`、`excess_average_degree`、`get_avg_degree_by_edge_size`、`hnxs_global`、`sub_reducibility`、`temporal_closeness_centrality`、`weighted_degree`
 - `honet.community`: `Basic_Method`、`Hierarchy_Method`、`Method`、`NMF_Method`、`Random_Method`、`Recursive_Method`、`basic_method`、`check_partition`、`compare_graphs`、`compare_methods`、`extract_community_partition`、`hierarchy_method`、`nmf_method`、`random_method`、`recursive_method`
-- `honet.contagion`: `_parse_strategy`（历史别名，实为 `resolve_strategy`）、`CompartmentModel`、`ContagionMethod`、`Contagion_Method`、`RandomDiscrete_SIR`、`RandomDiscrete_SIS`、`RandomGillespie_SIR`、`RandomGillespie_SIS`、`available_models`、`classify_point`、`discrete_SIR_control`、`discrete_SIS_control`、`discrete_SIS_control_pulse`、`discrete_sir_control`、`discrete_sis_control`、`discrete_sis_control_pulse`、`generate_tau`、`get_model`、`honSIR`、`honSIS`、`hon_sir`、`hon_sis`、`is_stable`、`random_discrete_sir`、`random_discrete_sis`、`random_gillespie_sir`、`random_gillespie_sis`、`register_model`、`simulate`、`sis_phase`
+- `honet.contagion`: `CompartmentModel`、`ContagionMethod`、`Contagion_Method`、`RandomDiscrete_SIR`、`RandomDiscrete_SIS`、`RandomGillespie_SIR`、`RandomGillespie_SIS`、`available_models`、`classify_point`、`discrete_SIR_control`、`discrete_SIS_control`、`discrete_SIS_control_pulse`、`discrete_sir_control`、`discrete_sis_control`、`discrete_sis_control_pulse`、`generate_tau`、`get_model`、`honSIR`、`honSIS`、`hon_sir`、`hon_sis`、`is_stable`、`random_discrete_sir`、`random_discrete_sis`、`random_gillespie_sir`、`random_gillespie_sis`、`register_model`、`simulate`、`sis_phase`
 - `honet.attack`: `basic_attack_sequence`、`centrality_attack_sequence`、`degree_attack_sequence`、`execute_attack`、`main_country`、`random_attack_sequence`
 - `honet.control`: `BatchEnergyResult`、`ControlTrajectory`、`HypergraphControlSystem`、`LTVControllabilityResult`、`OptimalControlResult`、`SimplexRanking`、`SimulationResult`、`add_node_fields`、`algebraic_connectivity`、`average_controllability`、`brute_force_min_driver_sets`、`calc_drivers`、`compute_and_export_drivers`、`compute_drivers_from_hypernetx`、`control_energy_matrix`、`control_energy_ranking`、`detect_dilation_and_drivers`、`detect_dilation_with_given_drivers`、`edge_list_to_incidence`、`expand_states`、`fdr_p_values`、`fiedler_vector`、`generalized_laplacian`、`gramian`、`gramian_auto`、`gramian_rank`、`greedy_accessibility`、`hypergraph_laplacian`、`hypergraph_reachable`、`infinite_gramian`、`integrate_control_energy`、`is_controllable`、`is_stable`、`kalman_rank`、`label_to_state`、`ltv_controllability`、`ltv_gramian`、`matrix_normalization`、`minimum_energy_control`、`minimum_energy_exact`、`minimum_energy_fast`、`modal_controllability`、`normalize_state`、`normalize_weights`、`null_p_value`、`optimal_control`、`pbh_rank`、`pinning_matrix`、`random_uniform_hypergraph`、`rank_simplices`、`simplex_delta`、`simulate_impulse`、`simulate_system`、`star_graph`
-- `honet.plot`: `draw_attack_results`、`draw_communities_onmap`、`draw_community_partition`、`draw_control_partition`、`draw_hnxs_global`、`draw_sir`、`draw_sis`、`draw_sis_community`、`draw_sis_conmmunity`（历史错拼别名）、`draw_sis_init`、`draw_sis_init_beta`、`draw_sis_phase`、`draw_test_assortativity`
+- `honet.plot`: `draw_attack_results`、`draw_communities_onmap`、`draw_community_partition`、`draw_control_partition`、`draw_hnxs_global`、`draw_sir`、`draw_sis`、`draw_sis_community`、`draw_sis_init`、`draw_sis_init_beta`、`draw_sis_phase`、`draw_test_assortativity`
 - `honet.export`: `beautify_global_metrics`、`beautify_honcommunity`、`load_global_metrics`、`load_honcommunity`、`to_latex`
 
-两个历史别名（`honet.contagion._parse_strategy`、`honet.plot.draw_sis_conmmunity`）为兼容旧代码
-保留为可访问属性；新代码请用 `resolve_strategy` 与 `draw_sis_community`。
-`honet.plot` 的下划线辅助函数（`_sub_draw_sis_community` 等）不在 `__all__` 里，不应作为入口。
+两个历史别名**不在**上文清单（`__all__`）里，但为兼容旧代码仍可按属性访问：
+`honet.contagion._parse_strategy`（即 `resolve_strategy`）与
+`honet.plot.draw_sis_conmmunity`（错拼，即 `draw_sis_community`）。新代码不要用它们；
+`from honet.plot import *` / `from honet.contagion import *` 都不会带出别名。
+`honet.plot` 的下划线辅助函数（`_sub_draw_sis_community` 等）同样不在 `__all__` 里。
 
 ## API 速查
 

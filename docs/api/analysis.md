@@ -14,10 +14,10 @@ uv run --group docs python tools/_make_api.py
 | `build` | 超图构建与随机生成（随机、无标度、聚类、小世界） | 6 | `analysis` |
 | `metrics` | 结点 / 超边 / 全局指标 | 16 | `analysis` |
 | `community` | 社区发现（Random / Basic / NMF / Recursive / Hierarchy / Kumar） | 15 | `analysis` |
-| `contagion` | 传播动力学 SIS / SIR（离散、随机、Gillespie、相图） | 30 | `analysis` |
+| `contagion` | 传播动力学 SIS / SIR（离散、随机、Gillespie、相图） | 29 | `analysis` |
 | `attack` | 攻击鲁棒性（随机 / 度 / 中心性 / 目标） | 6 | `analysis` |
 | `control` | 驱动节点控制 + 控制律设计 | 54 | `hat / analysis` |
-| `plot` | 绘图（SIS/SIR 曲线、社区、地图、攻击结果） | 13 | `viz` |
+| `plot` | 绘图（SIS/SIR 曲线、社区、地图、攻击结果） | 12 | `viz` |
 | `export` | 导出 LaTeX / CSV / Excel | 5 | `analysis` |
 
 ## `honet.io`
@@ -282,10 +282,6 @@ honet.community —— 高阶网络社区划分与划分结果比较。
 
 ```{eval-rst}
 .. autofunction:: honet.contagion.RandomGillespie_SIS
-```
-
-```{eval-rst}
-.. autofunction:: honet.contagion._parse_strategy
 ```
 
 ```{eval-rst}
@@ -664,10 +660,6 @@ honet.plot —— 高阶网络分析结果的绘图接口（基于 matplotlib）
 
 ```{eval-rst}
 .. autofunction:: honet.plot.draw_sis_community
-```
-
-```{eval-rst}
-.. autofunction:: honet.plot.draw_sis_conmmunity
 ```
 
 ```{eval-rst}

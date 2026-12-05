@@ -17,6 +17,10 @@ geopandas（同样属于 ``viz`` 组）。
 
 所有绘图函数都接受可选的 ``ax`` 参数：传入时只在该坐标轴上绘制、不显示图像，
 便于多图排版与无界面（Agg 后端）测试；不传时新建画布并显示。
+
+历史别名 ``draw_sis_conmmunity``（旧库把 community 拼错）仍可按属性访问，但**不在**
+``__all__`` 中，也不出现在 API 参考页里；新代码请用 ``draw_sis_community``，
+该别名计划在后续版本移除。
 """
 
 from __future__ import annotations
@@ -43,11 +47,15 @@ _EXPORTS = {
 }
 
 #: 旧名别名 → 规范名。旧库把 community 拼成了 conmmunity。
+#: 别名只作兼容，**不进 ``__all__``**：它拼写有误，不应再出现在新代码与 API 页里。
 _ALIASES = {"draw_sis_conmmunity": "draw_sis_community"}
 
 #: 两个下划线开头的辅助函数同样可惰性访问（``honet.plot._sub_draw_sis_community``），
-#: 但不列入 ``__all__``，避免 ``from honet.plot import *`` 污染调用方命名空间。
-__all__ = sorted(name for name in _EXPORTS if not name.startswith("_"))
+#: 但不列入 ``__all__``，避免 ``from honet.plot import *`` 污染调用方命名空间；
+#: 历史错拼别名 ``draw_sis_conmmunity`` 同理不列入。
+__all__ = sorted(
+    name for name in _EXPORTS if not name.startswith("_") and name not in _ALIASES
+)
 
 
 def __getattr__(name: str):
