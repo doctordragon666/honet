@@ -1,21 +1,22 @@
 # TODO — 下一步开发计划
 
-> 基线：`main@4f45d51`（2026-11-28）+ 分支 `fix/p0-unblock-pipeline`（已完成 P0 链路修复），
-> 整理时间 2026-12-05。
+> 基线：`main@a232694`（P0 链路修复已合并）+ 分支 `fix/p1-trust-restore`
+> （已完成 P1 第一步「恢复可信度」），整理时间 2026-12-05。
 > 本文件只记录**待办**；已完成事项见 [`CHANGELOG.md`](CHANGELOG.md)。
 
 ## 0. 现状快照
 
 | 维度 | 现状 | 证据 |
 | --- | --- | --- |
-| 代码规模 | 171 个 Python 源文件，10 个分析子包，158 个公开导出 | `src/honet/`、`docs/development/architecture.md` |
-| 测试 | 817 通过 / 0 失败 / 3 跳过，本机约 36 s，洁净环境 44 s | `uv run pytest -q` |
-| 覆盖率 | 93%（4734 行语句，311 行未覆盖，不含迁移测试） | `coverage run --source=src/honet -m pytest` |
+| 代码规模 | 171 个 Python 源文件，10 个分析子包，156 个公开导出 | `src/honet/`、`docs/development/architecture.md` |
+| 测试 | 844 通过 / 0 失败 / 3 跳过，本机约 36 s | `uv run pytest -q` |
+| 覆盖率 | 94%（4734 行语句，273 行未覆盖）；`metrics/edgemetrics.py` 与 `_deps.py` 已补到 100% | `coverage run --source=src/honet -m pytest` |
 | 静态检查 | `ruff check`、`ruff format --check` 全部通过 | `uv run ruff check .` |
-| 文档 | Sphinx API 页与 `__all__` 已同步（10 个子包计数一致）；`-W` 构建通过 | `docs/api/analysis.md`、`sphinx-build -W` |
+| 文档 | Sphinx API 页与 `__all__` 已同步（156 个符号）；`-W` 构建通过 | `docs/api/analysis.md`、`sphinx-build -W` |
+| AI 说明 | `llms.txt` 覆盖 10 个子包 / 156 个导出；`AGENTS.md` 含分析层约定 | `tools/_check_llms.py`（已接入 CI） |
 | 类型 | 无类型检查门禁；mypy 临时跑出 30 个错误，涉及 15 个文件 | `mypy src/honet --ignore-missing-imports` |
-| CI | 新增 `ci.yml`（测试 + 静态检查 + 文档构建）；另有 `docs.yml`、`publish-pypi.yml` | `.github/workflows/` |
-| 开发环境 | 洁净环境 `uv sync --group dev --extra all` 可收集 820 个用例并全绿 | 独立虚拟环境实测 |
+| CI | `ci.yml`（ruff + 测试 + llms 校验 + 文档构建）、`docs.yml`、`publish-pypi.yml` | `.github/workflows/` |
+| 开发环境 | 洁净环境 `uv sync --group dev --extra all` 可收集并跑通全部用例 | 独立虚拟环境实测 |
 | 版本 | `0.1.1`（稳定版），`Unreleased` 已积累大量变更 | `pyproject.toml`、`CHANGELOG.md` |
 
 ## 优先级定义
@@ -28,84 +29,7 @@
 
 ## 一、[P1] 短期计划
 
-### P1-1 让 `llms.txt` 与 `AGENTS.md` 覆盖分析层
-
-**目标**
-修正 AI 使用说明与实际能力脱节的问题。当前 `llms.txt` 只描述四种核心形态，并明确写“honet 只覆盖结构与基础度量”，但仓库实际有 10 个分析子包、158 个导出；`AGENTS.md` 的选型表也只有 5 个核心类。README 却声称两份文件“与真实 API 同步维护”。
-
-**涉及模块**
-- `llms.txt`
-- `AGENTS.md`
-- `README.md`（“给 AI 助手”一节）
-
-**实施顺序**
-1. 在 `llms.txt` 增补：分析子包清单、各自能力一句话、对应 extras（`analysis` / `viz` / `excel` / `hat`）、典型入口示例（指标、社区、传播、控制各一条）。
-2. 修正“不适用”表述：honet 自带社区发现与传播/控制，但**仍不提供**最短路、PageRank 等成对图算法；把边界写清楚而不是笼统否定。
-3. `AGENTS.md` 补“分析层优先用现成函数，不要自己写”的约定，并把安装/测试命令改为 `--extra all`。
-4. 在 `tools/` 加一个轻量校验脚本：读取 `honet.<子包>.__all__` 与 `llms.txt` 文本，缺名字则失败；可挂进 `.github/workflows/ci.yml`。
-
-**验收标准**
-- `llms.txt` 提及全部 10 个子包与 4 组 extras，示例代码可直接运行。
-- 校验脚本在缺失符号时退出码非 0，在现状下通过。
-- README 的“同步维护”声明与实际一致。
-
----
-
-### P1-2 把超边指标的测试迁回常规套件
-
-**目标**
-消除“核心指标只由历史迁移测试覆盖”的单点依赖。`honet.metrics.edgemetrics` 在常规套件（不含 `test_hypertrade_migration.py`）中覆盖率为 0%，唯一覆盖来自迁移文件第 255 行。
-
-**涉及模块**
-- `src/honet/metrics/edgemetrics.py`
-- `tests/test_metrics_global.py`
-- `tests/test_hypertrade_migration.py`
-
-**实施顺序**
-1. 在 `tests/test_metrics_global.py` 新增 `TestAvgDegreeByEdgeSize`，按 `honet` 新接口（而非旧库返回结构）重写断言。
-2. 补边界：空超图返回 `{}`、只有单一规模、组内度为 0 的结点计入分母、重复调用命中缓存。
-3. 迁移文件中保留或删除该用例均可，但不得成为唯一覆盖来源。
-
-**验收标准**
-- 仅运行 `tests/test_metrics_global.py` 即可覆盖 `edgemetrics.py` 100%。
-- 删除迁移测试后，该模块覆盖率不下降。
-- 缓存命中用例通过（同结构重复调用结果一致且不重算）。
-
----
-
-### P1-3 公开 API 卫生：私有名与错拼别名
-
-**目标**
-收紧 `__all__` 契约，避免 `from honet.contagion import *` / `from honet.plot import *` 带出私有名或历史错拼名。
-
-**现状与证据**
-- `honet.contagion.__all__` 含 `_parse_strategy`（实现已改名为 `resolve_strategy`，旧名仅作兼容）。
-- `honet.plot.__all__` 同时含 `draw_sis_community` 与错拼别名 `draw_sis_conmmunity`。
-- 已有正确先例：`honet.export._format_latex_value` 可访问但不进 `__all__`。
-
-**涉及模块**
-- `src/honet/contagion/__init__.py`
-- `src/honet/plot/__init__.py`
-- `tests/test_package.py`（新增子包级契约）
-- `docs/api/analysis.md`（重新生成）
-
-**实施顺序**
-1. 新增契约测试：任何子包 `__all__` 不得包含以下划线开头的名字；每个名字必须可调用且不遮蔽同名模块。
-2. 把 `_parse_strategy` 与 `draw_sis_conmmunity` 从 `__all__` 移出，但保留为可访问属性（走 `__getattr__`），并加一条 docstring 说明“历史别名，将在某个版本移除”。
-3. 重跑 `uv run --group docs python tools/_make_api.py`，同步 API 页与架构表计数。
-4. 在 CHANGELOG 的 Unreleased 记录“公开清单收缩”，标注兼容性影响。
-
-**验收标准**
-- 新契约测试通过；`from honet.contagion import *` 不再得到 `_parse_strategy`。
-- 旧名仍可直接调用（`honet.contagion._parse_strategy(...)` 不报错）。
-- 文档构建 `-W` 通过，导出计数更新。
-
-**待确认**
-- 历史别名保留多久、在哪个版本移除；`draw_sis_conmmunity` 是否还有下游使用。
-
----
-
-### P1-4 扩展 `hnxs_global` 的多指标汇总
+### P1-1 扩展 `hnxs_global` 的多指标汇总
 
 **目标**
 让“多超图整体性质表”真正可用。当前 `hnxs_global` 只输出一列“高阶网络可约性”（docstring 也承认“其余指标都已被注释掉”），而 `draw_hnxs_global` 已支持任意多列。
@@ -132,27 +56,7 @@
 
 ---
 
-### P1-5 补齐可选依赖缺失路径的测试
-
-**目标**
-`honet._deps` 覆盖率仅 60%，缺包分支（最需要给用户正确提示的路径）没有测试保护。
-
-**涉及模块**
-- `src/honet/_deps.py`
-- 新增 `tests/test_deps.py`
-
-**实施顺序**
-1. 用 `monkeypatch` 替换 `importlib.import_module` 抛 `ImportError`，断言异常消息包含 `honet[analysis]` / `honet[viz]` 与实际模块名。
-2. 覆盖 `require(..., attr=...)` 的属性取出分支与 `has()` 的 True/False 两条路径。
-3. 不通过卸载真实依赖来制造缺包，保证测试可在任何环境运行。
-
-**验收标准**
-- `_deps.py` 行覆盖率 100%，且测试不依赖“某个包没装”。
-- 错误提示文案有断言，防止未来改动丢失安装提示。
-
----
-
-### P1-6 排查 `sis_phase` 的偶发失败
+### P1-2 排查 `sis_phase` 的偶发失败
 
 **目标**
 确认一次全量覆盖率运行中 `tests/test_contagion.py::test_sis_phase_matrix_shape_and_values` 抛 `AttributeError` 的原因（同一用例单跑与后续两次全量运行均通过）。
@@ -267,7 +171,7 @@
 ### P2-5 测试提速与分层
 
 **目标**
-全量测试约 112 s（传播相关单文件约 44 s），日常开发反馈偏慢；慢用例没有标记，无法只跑快速子集。
+全量测试约 36 s（传播相关单文件约 20 s），日常开发反馈偏慢；慢用例没有标记，无法只跑快速子集。
 
 **涉及模块**
 `pyproject.toml`（markers、`pytest-xdist`）、`tests/test_contagion*.py`、`tests/test_control*.py`
@@ -279,7 +183,7 @@
 4. 评估缩减模拟步数/规模是否仍能保住断言强度。
 
 **验收标准**
-- `pytest -m "not slow"` 在 60 s 内完成且全绿。
+- `pytest -m "not slow"` 在 20 s 内完成且全绿。
 - CI 并行运行结果与串行一致（同 seed 数值完全相同）。
 - 慢用例减少不是因为删断言。
 
@@ -329,17 +233,16 @@ hypernetx 2.x 曾删除大量 1.x 接口（现由 `_hnx.py` 适配，该文件�
 
 **待确认**
 - 目标版本号取 `0.2.0` 还是 `0.1.2`（本次含新增公开函数，按语义化版本更接近 minor）。
-- 是否等待 P1-3 的 `__all__` 收缩一起发布（会影响兼容性说明）。
+- 发布说明是否需要显式提示 `__all__` 收缩（`contagion._parse_strategy`、`plot.draw_sis_conmmunity`
+  已移出 `__all__`，属性访问仍保留）。
 
 ---
 
 ## 三、建议执行顺序
 
-1. **第一步（恢复可信度）**：P1-1、P1-2、P1-5、P1-3。
-   这四项都是低风险、可独立合并的改动，能显著提升文档可信度与 API 契约强度。
-2. **第二步（能力补齐）**：P1-4、P1-6、P2-3。
+1. **第一步（能力补齐）**：P1-1、P1-2、P2-3。
    在测试与 CI 稳定后扩展指标、排查偶发失败、引入类型基线。
-3. **第三步（版本与深度功能）**：P2-7 与 P2-1 / P2-2 / P2-4 / P2-5 / P2-6 交错进行。
+2. **第二步（版本与深度功能）**：P2-7 与 P2-1 / P2-2 / P2-4 / P2-5 / P2-6 交错进行。
    发布应避开大规模重构；LTV 最优控制与确定性时变参数属于研究性功能，单独分支开发。
 
 ## 四、待确认清单
@@ -348,7 +251,7 @@ hypernetx 2.x 曾删除大量 1.x 接口（现由 `_hnx.py` 适配，该文件�
 | --- | --- | --- | --- |
 | Q1 | CI 是否长期把 HAT 纳入默认测试依赖 | 决定 CI 时长与控制层拓扑用例是否默认跳过 | 当前随 `--extra all` 安装；若过慢，拆成独立 job 只跑控制层 |
 | Q2 | Python 3.13 下 geopandas / HAT 的 wheel 可用性 | 决定 CI 矩阵是否阻塞 | 现有 3.13 job 为 `continue-on-error`，确认可用后删除该设置 |
-| Q3 | `_parse_strategy` / `draw_sis_conmmunity` 的移除版本 | 影响兼容性承诺 | 保留一个 minor 周期，CHANGELOG 标注弃用 |
+| Q3 | `_parse_strategy` / `draw_sis_conmmunity` 的移除版本 | 影响兼容性承诺 | 已移出 `__all__` 且仍可访问；保留一个 minor 周期后删除属性 |
 | Q4 | `hnxs_global` 默认列是否改为全指标 | 属于输出形状的破坏性变更 | 下个大版本再改，当前用参数显式开启 |
 | Q5 | hypernetx 1.x 是否仍支持 | 决定 `_hnx.py` 维护成本与测试矩阵 | 若无下游使用，明确只支持 2.x |
 | Q6 | 下一版本号与发布时点 | 影响 CHANGELOG 分区与发布流程 | 建议 `0.2.0`，先 dev 后 rc |
