@@ -32,10 +32,10 @@ jobs:
     # 先跑但不阻塞合并，确认可用后删掉这一行。
     continue-on-error: ${{ matrix.python-version == '3.13' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: 安装 uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
           python-version: ${{ matrix.python-version }}
@@ -70,13 +70,13 @@ jobs:
         # latest：默认解析，跟随 uv.lock 更新后的最新可用版本
         resolution: ["lowest-direct", "latest"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # 必须钉 3.12：scikit-learn 1.4.x 只发布到 cp312 轮子，3.13 上只能源码构建，
       # 而其 sdist 的 build-system.requires 钉死 numpy==2.0.0rc1（预发布版无法解析），
       # 会让 lowest-direct 在解析阶段就必然失败——这是组合本身不可满足，不是环境问题。
       - name: 安装 uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
           python-version: "3.12"
@@ -99,10 +99,10 @@ jobs:
     name: 文档构建 (-W)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: 安装 uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
           python-version: "3.12"

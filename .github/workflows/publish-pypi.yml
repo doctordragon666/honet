@@ -30,10 +30,10 @@ jobs:
       contents: read
       id-token: write # Trusted Publishing 用 OIDC 换取短期上传凭据
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: 安装 uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
           python-version: "3.12"
